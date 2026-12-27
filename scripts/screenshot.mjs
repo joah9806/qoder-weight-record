@@ -1,0 +1,180 @@
+// 截图验证脚本：启动本地静态服务器加载 dist/web，用本机 Edge 以手机视口验证打卡、录入、持久化流程并输出截图到 docs/screenshots。
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const distDir = path.join(root, 'dist', 'web');
+const outDir = path.join(root, 'docs', 'screenshots');
+const port = 4173;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+const server = http.createServer((req, res) => {
+  const urlPath = decodeURIComponent(new URL(req.url, `http://127.0.0.1:${port}`).pathname);
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const filePath = path.normalize(path.join(distDir, rel));
+  if (!filePath.startsWith(distDir)) {
+    res.writeHead(403);
+    res.end();
+    return;
+  }
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404);
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] ?? 'application/octet-stream' });
+    res.end(data);
+  });
+});
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`断言失败: ${message}`);
+}
+
+// 与表格一致的本地日期键（YYYY-MM-DD），offset 为相对今天的天数
+const pad2 = (value) => String(value).padStart(2, '0');
+const keyOfDay = (offset) => {
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+};
+const today = keyOfDay(0);
+const yesterday = keyOfDay(-1);
+const twoDaysAgo = keyOfDay(-2);
+const outOfRange = keyOfDay(-30);
+
+await fs.promises.mkdir(outDir, { recursive: true });
+await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+let failed = false;
+
+try {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+
+  const cell = (dateKey, field) => page.getByTestId(`cell-${dateKey}-${field}`);
+  const cellText = async (dateKey, field) => (await cell(dateKey, field).textContent()) ?? '';
+
+  // 1. 首屏加载：整页只有表格，无标题与页脚；今天排在最上面，且不显示一个月前的日期
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  assert((await page.getByText('体重记录表').count()) === 0, '主页不应显示标题');
+  assert((await page.getByText(/Qoder v/).count()) === 0, '主页不应显示页脚');
+  assert((await cellText(today, 'breakfast')) === '', '今天早餐应为空白');
+  const todayBox = await cell(today, 'weight').boundingBox();
+  const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
+  assert(
+    todayBox !== null && yesterdayBox !== null && todayBox.y < yesterdayBox.y,
+    '最近的一天应排在最上面',
+  );
+  assert((await cell(outOfRange, 'weight').count()) === 0, '超过最近一个月的日期不应显示');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
+  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态正确`);
+
+  // 2. 打卡切换（开 → 关 → 开）
+  await cell(today, 'breakfast').click();
+  assert((await cellText(today, 'breakfast')) === '✓', '点击后早餐应打勾');
+  await cell(today, 'breakfast').click();
+  assert((await cellText(today, 'breakfast')) === '', '再次点击应取消打勾');
+  await cell(today, 'breakfast').click();
+  assert((await cellText(today, 'breakfast')) === '✓', '第三次点击应重新打勾');
+  console.log('✓ 单元格打卡切换正常');
+
+  // 3. 体重弹窗：非法输入提示 → 合法输入保存
+  await cell(today, 'weight').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await page.getByTestId('weight-input').fill('abc');
+  await page.getByTestId('weight-save').click();
+  await page.getByText('请输入 0.1 - 999.9 之间的体重，可保留一位小数').waitFor();
+  await page.getByTestId('weight-input').fill('152.6');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '02-weight-input.png') });
+  await page.getByTestId('weight-save').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  assert((await cellText(today, 'weight')) === '152.6', '保存后应显示 152.6');
+  console.log('✓ 体重输入校验与保存正常');
+
+  // 4. 填充几行示例数据（测试数据）；今天早餐已在第 2 步打勾
+  const sample = [
+    { date: today, meals: ['lunch', 'dinner'], cardio: true, strength: false },
+    { date: yesterday, meals: ['breakfast', 'lunch', 'dinner'], cardio: false, strength: true },
+    { date: twoDaysAgo, meals: ['breakfast', 'lunch'], cardio: true, strength: true },
+  ];
+  for (const item of sample) {
+    for (const field of item.meals) await cell(item.date, field).click();
+    if (item.cardio) await cell(item.date, 'cardio').click();
+    if (item.strength) await cell(item.date, 'strength').click();
+  }
+  for (const [date, weight] of [
+    [yesterday, '152.1'],
+    [twoDaysAgo, '151.8'],
+  ]) {
+    await cell(date, 'weight').click();
+    await page.getByTestId('weight-input').fill(weight);
+    await page.getByTestId('weight-save').click();
+    await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  }
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '03-home-filled.png') });
+  console.log('✓ 示例数据填充完成并已截图');
+
+  // 5. 刷新后数据仍在（本地持久化）
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'weight')) === '152.6', '刷新后体重应保留');
+  assert((await cellText(today, 'breakfast')) === '✓', '刷新后早餐打卡应保留');
+  assert((await cellText(twoDaysAgo, 'strength')) === '✓', '刷新后力量打卡应保留');
+  console.log('✓ 刷新后本地数据保持不变');
+
+  // 6. 取消不修改、清除体重
+  await cell(twoDaysAgo, 'weight').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await page.getByTestId('weight-cancel').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  assert((await cellText(twoDaysAgo, 'weight')) === '151.8', '取消后体重不应改变');
+
+  await cell(twoDaysAgo, 'weight').click();
+  await page.getByTestId('weight-clear').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  assert((await cellText(twoDaysAgo, 'weight')) === '', '清除后体重应为空');
+  assert((await cellText(twoDaysAgo, 'cardio')) === '✓', '清除体重不应影响当天打卡');
+  console.log('✓ 取消/清除体重行为正常');
+
+  assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
+  console.log('✓ 全程无控制台错误或页面异常');
+} catch (error) {
+  failed = true;
+  console.error(`✗ ${error.message}`);
+} finally {
+  await browser.close();
+  server.close();
+}
+
+process.exit(failed ? 1 : 0);
