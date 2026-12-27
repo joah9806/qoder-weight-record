@@ -45,8 +45,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
+- `release/qoder-0.3.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
 - `release/qoder-0.3.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
-- Android 安装包（APK）需要使用 EAS Build 或本机 Android SDK 构建，当前环境尚未生成。
+
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载。
 
 ## 技术栈
 
