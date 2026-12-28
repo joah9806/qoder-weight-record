@@ -39,7 +39,7 @@ function RecordRow({ dateKey, record, isToday, onToggle, onEditWeight }: RecordR
         accessibilityRole="button"
         accessibilityLabel={`${label} 体重`}
         onPress={() => onEditWeight(dateKey)}
-        style={({ pressed }) => [styles.cell, styles.weightCol, pressed && styles.cellPressed]}
+        style={[styles.cell, styles.weightCol]}
       >
         <Text style={styles.weightText}>
           {record?.weight === undefined ? '' : formatWeight(record.weight)}
@@ -55,7 +55,7 @@ function RecordRow({ dateKey, record, isToday, onToggle, onEditWeight }: RecordR
             accessibilityState={{ checked }}
             accessibilityLabel={`${label} ${CHECK_FIELD_LABELS[field]}`}
             onPress={() => onToggle(dateKey, field)}
-            style={({ pressed }) => [styles.cell, styles.checkCol, pressed && styles.cellPressed]}
+            style={[styles.cell, styles.checkCol]}
           >
             {checked ? <Text style={styles.checkText}>✓</Text> : null}
           </Pressable>
@@ -166,9 +166,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     color: colors.accent,
-  },
-  cellPressed: {
-    backgroundColor: colors.cellPressed,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
