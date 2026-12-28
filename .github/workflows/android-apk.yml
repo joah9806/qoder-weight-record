@@ -55,7 +55,20 @@ jobs:
         run: |
           mkdir -p release
           VERSION=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/release/app-release.apk "release/qoder-${VERSION}-android.apk"
+          APK="release/qoder-${VERSION}-android.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          # Re-sign with v1 + v2 + v3 so installers that only parse JAR signatures (some OEM ROMs) can read the package
+          "$APKSIGNER" sign \
+            --ks android/app/debug.keystore \
+            --ks-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$APK" \
+            android/app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --verbose --min-sdk-version 23 "$APK" | grep "Verified using"
           ls -lh release
 
       - name: Upload APK artifact
