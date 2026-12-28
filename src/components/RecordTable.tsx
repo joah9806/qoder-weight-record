@@ -125,7 +125,7 @@ export function RecordTable({ dateKeys, records, today, onToggle, onEditWeight }
           <Text style={[styles.headerText, styles.dateCol, styles.dateCell, styles.dateHeaderText]}>
             日期
           </Text>
-          <Text style={[styles.headerText, styles.weightCol]}>体重（斤）</Text>
+          <Text style={[styles.headerText, styles.weightCol]}>体重</Text>
           {CHECK_FIELDS.map((field) => (
             <Text key={field} style={[styles.headerText, styles.checkCol]}>
               {CHECK_FIELD_LABELS[field]}

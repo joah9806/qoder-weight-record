@@ -97,6 +97,8 @@ try {
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   assert((await page.getByText('体重记录表').count()) === 0, '主页不应显示标题');
   assert((await page.getByText(/Qoder v/).count()) === 0, '主页不应显示页脚');
+  assert((await page.getByText('体重', { exact: true }).count()) === 1, '表头应显示“体重”');
+  assert((await page.getByText('体重（斤）', { exact: true }).count()) === 0, '表头不应显示“斤”');
   assert((await cellText(today, 'breakfast')) === '', '今天早餐应为空白');
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
