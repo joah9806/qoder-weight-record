@@ -7,8 +7,8 @@
 - **整页表格**：主页只有一张深色表格，无标题、无多余元素。
 - **最近一个月滚动窗口**：只显示最近 30 天（含今天），最近的一天排在最上面，往下依次是前一天。
 - **自动新增当天行**：每天 0 点后（或从后台切回前台时）表格顶部自动出现新一天的空行，同时滚出 30 天前的旧行；历史数据仍保留在本机。
-- **表格打卡**：点早餐 / 午餐 / 晚餐 / 有氧 / 力量的格子即可打勾，再点一次取消。
-- **体重记录**：点体重格子弹出数字输入框，支持 0.1–999.9、最多一位小数；可修改、可清除。
+- **表格打卡**：当天点按早餐 / 午餐 / 晚餐 / 有氧 / 力量的格子即可打勾，再点一次取消；历史日期轻点只提示不修改，需长按单元格才能修改，避免误触。
+- **体重记录**：当天点体重格子弹出数字输入框，历史日期需长按体重格子；支持 0.1–999.9、最多一位小数；可修改、可清除。
 - **本地持久化**：记录通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
 - **当天高亮**：当天日期以绿色显示。
 
@@ -45,10 +45,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.4.1-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.4.1-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.5.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.5.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.4.1`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.5.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -59,7 +59,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                     应用入口：加载记录，维护"今天"滚动更新，组合整页表格与体重弹窗
 index.ts                    Expo 根组件注册
-app.json                    应用元信息与版本号（version 0.4.1）
+app.json                    应用元信息与版本号（version 0.5.0）
 src/config.ts               表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts              领域纯函数：最近日期范围、打卡切换、体重校验与格式化
 src/storage.ts              本地存储（AsyncStorage JSON），后续可替换为云端实现

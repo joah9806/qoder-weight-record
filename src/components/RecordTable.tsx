@@ -1,4 +1,5 @@
-// 打卡表格组件：渲染日期 × 指标表格并响应单元格点击；只负责展示与回调，不读写存储。
+// 打卡表格组件：渲染日期 × 指标表格并响应单元格交互；当天点按即可修改，历史日期需长按修改；不读写存储。
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   CHECK_FIELDS,
@@ -25,10 +26,23 @@ type RecordRowProps = {
   isToday: boolean;
   onToggle: (dateKey: string, field: CheckField) => void;
   onEditWeight: (dateKey: string) => void;
+  onLongPressRequired: () => void;
 };
 
-function RecordRow({ dateKey, record, isToday, onToggle, onEditWeight }: RecordRowProps) {
+const LONG_PRESS_DELAY_MS = 500;
+const HINT_DURATION_MS = 1600;
+const HISTORY_HINT = '长按可修改历史记录';
+
+function RecordRow({
+  dateKey,
+  record,
+  isToday,
+  onToggle,
+  onEditWeight,
+  onLongPressRequired,
+}: RecordRowProps) {
   const label = formatShortDate(dateKey);
+  const accessibilityHint = isToday ? undefined : HISTORY_HINT;
   return (
     <View style={styles.row}>
       <View style={[styles.cell, styles.dateCol, styles.dateCell]}>
@@ -38,7 +52,16 @@ function RecordRow({ dateKey, record, isToday, onToggle, onEditWeight }: RecordR
         testID={`cell-${dateKey}-weight`}
         accessibilityRole="button"
         accessibilityLabel={`${label} 体重`}
-        onPress={() => onEditWeight(dateKey)}
+        accessibilityHint={accessibilityHint}
+        onPress={() => {
+          if (isToday) {
+            onEditWeight(dateKey);
+          } else {
+            onLongPressRequired();
+          }
+        }}
+        onLongPress={isToday ? undefined : () => onEditWeight(dateKey)}
+        delayLongPress={LONG_PRESS_DELAY_MS}
         style={[styles.cell, styles.weightCol]}
       >
         <Text style={styles.weightText}>
@@ -54,7 +77,16 @@ function RecordRow({ dateKey, record, isToday, onToggle, onEditWeight }: RecordR
             accessibilityRole="checkbox"
             accessibilityState={{ checked }}
             accessibilityLabel={`${label} ${CHECK_FIELD_LABELS[field]}`}
-            onPress={() => onToggle(dateKey, field)}
+            accessibilityHint={accessibilityHint}
+            onPress={() => {
+              if (isToday) {
+                onToggle(dateKey, field);
+              } else {
+                onLongPressRequired();
+              }
+            }}
+            onLongPress={isToday ? undefined : () => onToggle(dateKey, field)}
+            delayLongPress={LONG_PRESS_DELAY_MS}
             style={[styles.cell, styles.checkCol]}
           >
             {checked ? <Text style={styles.checkText}>✓</Text> : null}
@@ -70,40 +102,69 @@ function RowSeparator() {
 }
 
 export function RecordTable({ dateKeys, records, today, onToggle, onEditWeight }: RecordTableProps) {
+  const [hintVisible, setHintVisible] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showLongPressHint = useCallback(() => {
+    setHintVisible(true);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHintVisible(false), HINT_DURATION_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+    },
+    [],
+  );
+
   return (
-    <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <Text style={[styles.headerText, styles.dateCol, styles.dateCell, styles.dateHeaderText]}>
-          日期
-        </Text>
-        <Text style={[styles.headerText, styles.weightCol]}>体重（斤）</Text>
-        {CHECK_FIELDS.map((field) => (
-          <Text key={field} style={[styles.headerText, styles.checkCol]}>
-            {CHECK_FIELD_LABELS[field]}
+    <View style={styles.root}>
+      <View style={styles.card}>
+        <View style={styles.headerRow}>
+          <Text style={[styles.headerText, styles.dateCol, styles.dateCell, styles.dateHeaderText]}>
+            日期
           </Text>
-        ))}
+          <Text style={[styles.headerText, styles.weightCol]}>体重（斤）</Text>
+          {CHECK_FIELDS.map((field) => (
+            <Text key={field} style={[styles.headerText, styles.checkCol]}>
+              {CHECK_FIELD_LABELS[field]}
+            </Text>
+          ))}
+        </View>
+        <FlatList
+          data={dateKeys}
+          keyExtractor={(item) => item}
+          renderItem={({ item }) => (
+            <RecordRow
+              dateKey={item}
+              record={records[item]}
+              isToday={item === today}
+              onToggle={onToggle}
+              onEditWeight={onEditWeight}
+              onLongPressRequired={showLongPressHint}
+            />
+          )}
+          ItemSeparatorComponent={RowSeparator}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={20}
+        />
       </View>
-      <FlatList
-        data={dateKeys}
-        keyExtractor={(item) => item}
-        renderItem={({ item }) => (
-          <RecordRow
-            dateKey={item}
-            record={records[item]}
-            isToday={item === today}
-            onToggle={onToggle}
-            onEditWeight={onEditWeight}
-          />
-        )}
-        ItemSeparatorComponent={RowSeparator}
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={20}
-      />
+      {hintVisible ? (
+        <View style={styles.hintWrap} pointerEvents="none">
+          <View testID="history-long-press-hint" accessibilityLiveRegion="polite" style={styles.hintPill}>
+            <Text style={styles.hintText}>{HISTORY_HINT}</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   card: {
     flex: 1,
     borderRadius: 14,
@@ -170,5 +231,25 @@ const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
+  },
+  hintWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 20,
+    alignItems: 'center',
+  },
+  hintPill: {
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.headerSurface,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  hintText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
   },
 });

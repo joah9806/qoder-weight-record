@@ -80,6 +80,17 @@ try {
 
   const cell = (dateKey, field) => page.getByTestId(`cell-${dateKey}-${field}`);
   const cellText = async (dateKey, field) => (await cell(dateKey, field).textContent()) ?? '';
+  const longPress = async (locator) => {
+    const box = await locator.boundingBox();
+    assert(box !== null, '长按目标应可见');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await page.mouse.up();
+  };
+  // 当天点按修改；历史日期必须长按修改
+  const modifyCell = (dateKey, field) =>
+    dateKey === today ? cell(dateKey, field).click() : longPress(cell(dateKey, field));
 
   // 1. 首屏加载：整页只有表格，无标题与页脚；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -107,6 +118,22 @@ try {
   assert((await cellText(today, 'breakfast')) === '✓', '第三次点击应重新打勾');
   console.log('✓ 单元格打卡切换正常');
 
+  // 2.1 历史日期轻点不修改，长按才可修改
+  await cell(yesterday, 'breakfast').click();
+  assert((await cellText(yesterday, 'breakfast')) === '', '轻点历史打卡不应修改');
+  await page.getByTestId('history-long-press-hint').waitFor({ state: 'visible' });
+  await page.getByTestId('history-long-press-hint').waitFor({ state: 'hidden', timeout: 4000 });
+  await longPress(cell(yesterday, 'breakfast'));
+  assert((await cellText(yesterday, 'breakfast')) === '✓', '长按历史打卡应打勾');
+  await longPress(cell(yesterday, 'breakfast'));
+  assert((await cellText(yesterday, 'breakfast')) === '', '再次长按历史打卡应取消');
+  await cell(twoDaysAgo, 'weight').click();
+  await page.waitForTimeout(150);
+  assert((await page.getByTestId('weight-input').count()) === 0, '轻点历史体重不应打开输入框');
+  await page.getByTestId('history-long-press-hint').waitFor({ state: 'visible' });
+  await page.getByTestId('history-long-press-hint').waitFor({ state: 'hidden', timeout: 4000 });
+  console.log('✓ 历史记录轻点不修改，长按才可修改');
+
   // 3. 体重弹窗：非法输入提示 → 合法输入保存
   await cell(today, 'weight').click();
   await page.getByTestId('weight-input').waitFor({ state: 'visible' });
@@ -128,15 +155,15 @@ try {
     { date: twoDaysAgo, meals: ['breakfast', 'lunch'], cardio: true, strength: true },
   ];
   for (const item of sample) {
-    for (const field of item.meals) await cell(item.date, field).click();
-    if (item.cardio) await cell(item.date, 'cardio').click();
-    if (item.strength) await cell(item.date, 'strength').click();
+    for (const field of item.meals) await modifyCell(item.date, field);
+    if (item.cardio) await modifyCell(item.date, 'cardio');
+    if (item.strength) await modifyCell(item.date, 'strength');
   }
   for (const [date, weight] of [
     [yesterday, '152.1'],
     [twoDaysAgo, '151.8'],
   ]) {
-    await cell(date, 'weight').click();
+    await modifyCell(date, 'weight');
     await page.getByTestId('weight-input').fill(weight);
     await page.getByTestId('weight-save').click();
     await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
@@ -154,13 +181,13 @@ try {
   console.log('✓ 刷新后本地数据保持不变');
 
   // 6. 取消不修改、清除体重
-  await cell(twoDaysAgo, 'weight').click();
+  await modifyCell(twoDaysAgo, 'weight');
   await page.getByTestId('weight-input').waitFor({ state: 'visible' });
   await page.getByTestId('weight-cancel').click();
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
   assert((await cellText(twoDaysAgo, 'weight')) === '151.8', '取消后体重不应改变');
 
-  await cell(twoDaysAgo, 'weight').click();
+  await modifyCell(twoDaysAgo, 'weight');
   await page.getByTestId('weight-clear').click();
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
   assert((await cellText(twoDaysAgo, 'weight')) === '', '清除后体重应为空');
