@@ -92,24 +92,41 @@ try {
   const modifyCell = (dateKey, field) =>
     dateKey === today ? cell(dateKey, field).click() : longPress(cell(dateKey, field));
 
-  // 1. 首屏加载：整页只有表格，无标题与页脚；今天排在最上面，且不显示一个月前的日期
+  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/计算两栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   assert((await page.getByText('体重记录表').count()) === 0, '主页不应显示标题');
   assert((await page.getByText(/Qoder v/).count()) === 0, '主页不应显示页脚');
   assert((await page.getByText('体重', { exact: true }).count()) === 1, '表头应显示“体重”');
-  assert((await page.getByText('体重（斤）', { exact: true }).count()) === 0, '表头不应显示“斤”');
+  assert(
+    (await page.getByText('体重（斤）', { exact: true }).filter({ visible: true }).count()) === 0,
+    '表头不应显示“斤”',
+  );
   assert((await cellText(today, 'breakfast')) === '', '今天早餐应为空白');
+  const homeTab = page.getByTestId('tab-home');
+  const calcTab = page.getByTestId('tab-calc');
+  assert(
+    (await homeTab.isVisible()) && (await calcTab.isVisible()),
+    '底部应显示“主页”和“计算”两个栏目',
+  );
+  assert(((await homeTab.textContent()) ?? '').includes('主页'), '第一栏应为“主页”');
+  assert(((await calcTab.textContent()) ?? '').includes('计算'), '第二栏应为“计算”');
+  assert((await homeTab.getAttribute('aria-selected')) === 'true', '默认应选中主页栏目');
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
+  const tabBox = await homeTab.boundingBox();
   assert(
     todayBox !== null && yesterdayBox !== null && todayBox.y < yesterdayBox.y,
     '最近的一天应排在最上面',
   );
+  assert(
+    tabBox !== null && Math.abs(tabBox.y + tabBox.height - 844) < 10,
+    '栏目栏应固定在页面底部',
+  );
   assert((await cell(outOfRange, 'weight').count()) === 0, '超过最近一个月的日期不应显示');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
-  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态正确`);
+  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部栏目正确`);
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
@@ -195,6 +212,66 @@ try {
   assert((await cellText(twoDaysAgo, 'weight')) === '', '清除后体重应为空');
   assert((await cellText(twoDaysAgo, 'cardio')) === '✓', '清除体重不应影响当天打卡');
   console.log('✓ 取消/清除体重行为正常');
+
+  // 7. 计算栏目：BMI 计算、自动带入最新体重、输入校验、栏目切换与数据隔离
+  await calcTab.click();
+  await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  assert((await calcTab.getAttribute('aria-selected')) === 'true', '点击后应选中计算栏目');
+  assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
+  assert(
+    (await page.getByTestId('bmi-weight-input').inputValue()) === '152.6',
+    '应自动带入最近一条体重 152.6 斤',
+  );
+  const prefillHelper = (await page.getByTestId('bmi-weight-helper').textContent()) ?? '';
+  assert(
+    prefillHelper.includes('已带入') && prefillHelper.includes('152.6'),
+    '体重输入框下方应提示已带入最新体重',
+  );
+
+  await page.getByTestId('bmi-calculate').click();
+  await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
+  assert((await page.getByTestId('bmi-result').count()) === 0, '身高无效时不应展示结果');
+
+  await page.getByTestId('bmi-height-input').fill('abc');
+  await page.getByTestId('bmi-calculate').click();
+  await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
+
+  await page.getByTestId('bmi-height-input').fill('175');
+  await page.getByTestId('bmi-calculate').click();
+  await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('bmi-value').textContent()) === '24.9', '175cm/152.6斤应为 BMI 24.9');
+  assert((await page.getByTestId('bmi-category').textContent()) === '超重', 'BMI 24.9 应分类为超重');
+
+  await page.getByTestId('bmi-weight-input').fill('1000');
+  assert((await page.getByTestId('bmi-result').count()) === 0, '修改输入后应清除旧结果');
+  await page.getByTestId('bmi-calculate').click();
+  await page.getByText('请输入 0.1 - 999.9 斤之间的体重，可保留一位小数').waitFor();
+  assert((await page.getByTestId('bmi-result').count()) === 0, '体重无效时不应展示结果');
+  assert(
+    ((await page.getByTestId('bmi-weight-helper').textContent()) ?? '').includes('已手动修改'),
+    '手动修改体重后应更新提示',
+  );
+
+  // 重新载入以拍摄自动带入最新体重的计算页截图
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await page.getByTestId('bmi-height-input').fill('180');
+  await page.getByTestId('bmi-calculate').click();
+  await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('bmi-value').textContent()) === '23.5', '180cm/152.6斤应为 BMI 23.5');
+  assert((await page.getByTestId('bmi-category').textContent()) === '正常', 'BMI 23.5 应分类为正常');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '04-bmi-calc.png') });
+
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'weight')) === '152.6', 'BMI 计算不应修改主页记录');
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('bmi-height-input').inputValue()) === '180', '切换栏目后应保留计算输入');
+  console.log('✓ BMI 计算、自动带入最新体重、输入校验与栏目切换正常');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');

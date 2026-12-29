@@ -1,8 +1,10 @@
-// 应用入口模块：加载本地记录，组合最近 30 天打卡表格与体重输入弹窗；不包含表格与弹窗的内部实现。
+// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、BMI 计算栏目与体重弹窗。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { BmiCalculator, type LatestWeight } from './src/components/BmiCalculator';
+import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import { RECENT_DAYS } from './src/config';
@@ -22,9 +24,18 @@ export default function App() {
   const [records, setRecords] = useState<RecordsMap>({});
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [today, setToday] = useState(() => todayKey());
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
   const loadedRef = useRef(false);
 
   const dateKeys = useMemo(() => buildRecentDateKeys(today, RECENT_DAYS), [today]);
+
+  const latestWeight = useMemo<LatestWeight | undefined>(() => {
+    for (const dateKey of dateKeys) {
+      const weight = records[dateKey]?.weight;
+      if (weight !== undefined) return { weight, dateKey };
+    }
+    return undefined;
+  }, [dateKeys, records]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,9 +88,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <StatusBar style="light" />
-        <View style={styles.page}>
+        <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
           <RecordTable
             dateKeys={dateKeys}
             records={records}
@@ -88,6 +99,10 @@ export default function App() {
             onEditWeight={setEditingDate}
           />
         </View>
+        <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
+          <BmiCalculator latestWeight={latestWeight} />
+        </View>
+        <BottomTabs activeTab={activeTab} onChange={setActiveTab} />
         {editingDate !== null ? (
           <WeightModal
             key={editingDate}
@@ -118,5 +133,8 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  hidden: {
+    display: 'none',
   },
 });

@@ -11,5 +11,6 @@ export const colors = {
   accentText: '#08130d',
   backdrop: 'rgba(0, 0, 0, 0.62)',
   inputBackground: '#0f1713',
+  warning: '#f0b35e',
   danger: '#e5806f',
 } as const;
