@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -39,10 +38,7 @@ export function WeightModal({ dateLabel, initialWeight, onCancel, onSave, onClea
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="关闭弹窗" />
         <View style={styles.card}>
           <Text style={styles.title}>记录体重（斤）</Text>

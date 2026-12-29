@@ -12,6 +12,7 @@
 - **表格打卡**：当天点按早餐 / 午餐 / 晚餐 / 有氧 / 力量的格子即可打勾，再点一次取消；历史日期轻点只提示不修改，需长按单元格才能修改，避免误触。
 - **体重记录**：当天点体重格子弹出数字输入框，历史日期需长按体重格子；支持 0.1–999.9 斤、最多一位小数；可修改、可清除。
 - **BMI 计算**：输入身高（50–250 cm）与体重（0.1–999.9 斤，自动带入最近 30 天内最新一条体重，可手动修改），按中国成人标准计算 BMI 并显示偏瘦 / 正常 / 超重 / 肥胖体型范围；计算不会修改打卡记录。
+- **键盘避让**：键盘弹出时自动隐藏底部栏目栏，并将聚焦的输入框滚动到键盘上方，避免遮挡。
 - **每日营养素计算**：自动读取**今天**的体重（1 斤 = 0.5 kg），按输入的每公斤蛋白质、碳水、脂肪目标克数（0–20 g/kg，最多两位小数，默认示例为蛋白质 0.5、碳水 0.8、脂肪 0.6 g/kg）实时计算今日建议摄入克数；今日未记录体重时提示先到主页记录，保存后自动带入并计算，不修改打卡记录。
 - **本地持久化**：记录通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
 - **当天高亮**：当天日期以绿色显示。
@@ -58,10 +59,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.8.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.8.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.8.1-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.8.1-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.8.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.8.1`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -72,7 +73,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                           应用入口：加载记录，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.8.0），系统外观设为自动
+app.json                          应用元信息与版本号（version 0.8.1），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：最近日期范围、打卡切换、体重校验与格式化

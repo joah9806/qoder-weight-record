@@ -1,6 +1,6 @@
 // 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、计算栏目（BMI 与每日营养素）与体重弹窗。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { LatestWeight } from './src/components/BmiCalculator';
@@ -29,6 +29,7 @@ export default function App() {
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [today, setToday] = useState(() => todayKey());
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const loadedRef = useRef(false);
 
   const dateKeys = useMemo(() => buildRecentDateKeys(today, RECENT_DAYS), [today]);
@@ -84,6 +85,18 @@ export default function App() {
     };
   }, []);
 
+  // 键盘弹出时隐藏底部栏目栏，把高度让给输入区域
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
   const handleToggle = useCallback((dateKey: string, field: CheckField) => {
     setRecords((prev) => toggleCheck(prev, dateKey, field));
   }, []);
@@ -94,23 +107,29 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
         <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-        <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
-          <RecordTable
-            dateKeys={dateKeys}
-            records={records}
-            today={today}
-            onToggle={handleToggle}
-            onEditWeight={setEditingDate}
-          />
-        </View>
-        <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
-          <CalcScreen
-            latestWeight={latestWeight}
-            today={today}
-            todayWeight={records[today]?.weight}
-          />
-        </View>
-        <BottomTabs activeTab={activeTab} onChange={setActiveTab} />
+        <KeyboardAvoidingView
+          style={styles.content}
+          behavior="padding"
+          enabled={editingDate === null}
+        >
+          <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
+            <RecordTable
+              dateKeys={dateKeys}
+              records={records}
+              today={today}
+              onToggle={handleToggle}
+              onEditWeight={setEditingDate}
+            />
+          </View>
+          <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
+            <CalcScreen
+              latestWeight={latestWeight}
+              today={today}
+              todayWeight={records[today]?.weight}
+            />
+          </View>
+          {keyboardVisible ? null : <BottomTabs activeTab={activeTab} onChange={setActiveTab} />}
+        </KeyboardAvoidingView>
         {editingDate !== null ? (
           <WeightModal
             key={editingDate}
@@ -137,6 +156,9 @@ function createStyles(colors: ThemeColors) {
     safeArea: {
       flex: 1,
       backgroundColor: colors.background,
+    },
+    content: {
+      flex: 1,
     },
     page: {
       flex: 1,

@@ -1,6 +1,7 @@
 // BMI 计算组件：输入身高与体重（斤），展示 BMI 结果与中国成人体型范围；可带入最近体重，不修改打卡记录。
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import {
   BMI_CATEGORY_LABELS,
   BMI_RANGES,
@@ -21,6 +22,7 @@ export type LatestWeight = {
 
 type BmiCalculatorProps = {
   latestWeight?: LatestWeight;
+  onInputFocus?: (input: TextInputInstance) => void;
 };
 
 type BmiResult = {
@@ -28,13 +30,19 @@ type BmiResult = {
   category: BmiCategory;
 };
 
-export function BmiCalculator({ latestWeight }: BmiCalculatorProps) {
+export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [heightInput, setHeightInput] = useState('');
   const [weightDraft, setWeightDraft] = useState<string | null>(null);
   const [result, setResult] = useState<BmiResult | null>(null);
   const [error, setError] = useState('');
+  const heightInputRef = useRef<TextInputInstance>(null);
+  const weightInputRef = useRef<TextInputInstance>(null);
+
+  const notifyFocus = (input: TextInputInstance | null) => {
+    if (input) onInputFocus?.(input);
+  };
 
   const weightEdited = weightDraft !== null;
   const weightInput = weightDraft ?? (latestWeight ? formatWeight(latestWeight.weight) : '');
@@ -97,10 +105,12 @@ export function BmiCalculator({ latestWeight }: BmiCalculatorProps) {
         <View style={styles.field}>
           <Text style={styles.label}>身高（cm）</Text>
           <TextInput
+            ref={heightInputRef}
             testID="bmi-height-input"
             style={styles.input}
             value={heightInput}
             onChangeText={handleHeightChange}
+            onFocus={() => notifyFocus(heightInputRef.current)}
             placeholder="例如 175"
             placeholderTextColor={colors.textMuted}
             keyboardType="decimal-pad"
@@ -113,10 +123,12 @@ export function BmiCalculator({ latestWeight }: BmiCalculatorProps) {
         <View style={styles.field}>
           <Text style={styles.label}>体重（斤）</Text>
           <TextInput
+            ref={weightInputRef}
             testID="bmi-weight-input"
             style={styles.input}
             value={weightInput}
             onChangeText={handleWeightChange}
+            onFocus={() => notifyFocus(weightInputRef.current)}
             placeholder="例如 152.5"
             placeholderTextColor={colors.textMuted}
             keyboardType="decimal-pad"

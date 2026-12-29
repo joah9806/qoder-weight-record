@@ -1,6 +1,7 @@
 // 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量；不修改打卡记录。
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import {
   DEFAULT_MACRO_RATES,
   MACRO_KEYS,
@@ -21,6 +22,7 @@ import { useTheme } from '../useTheme';
 type MacroCalculatorProps = {
   today: string;
   todayWeight?: number;
+  onInputFocus?: (input: TextInputInstance) => void;
 };
 
 const INITIAL_RATE_TEXTS: Record<MacroKey, string> = {
@@ -37,10 +39,18 @@ function resolveRates(texts: Record<MacroKey, string>): MacroRates | null {
   return { protein, carbs, fat };
 }
 
-export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
+export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalculatorProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [rateTexts, setRateTexts] = useState<Record<MacroKey, string>>(INITIAL_RATE_TEXTS);
+  const proteinInputRef = useRef<TextInputInstance>(null);
+  const carbsInputRef = useRef<TextInputInstance>(null);
+  const fatInputRef = useRef<TextInputInstance>(null);
+  const inputRefs = {
+    protein: proteinInputRef,
+    carbs: carbsInputRef,
+    fat: fatInputRef,
+  };
 
   const macroColors: Record<MacroKey, string> = {
     protein: colors.accent,
@@ -88,10 +98,15 @@ export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
           <View key={key} style={styles.rateField}>
             <Text style={styles.rateLabel}>{MACRO_LABELS[key]}</Text>
             <TextInput
+              ref={inputRefs[key]}
               testID={`macro-${key}-input`}
               style={styles.rateInput}
               value={rateTexts[key]}
               onChangeText={(value) => handleRateChange(key, value)}
+              onFocus={() => {
+                const input = inputRefs[key].current;
+                if (input) onInputFocus?.(input);
+              }}
               placeholder="0"
               placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
