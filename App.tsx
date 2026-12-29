@@ -1,10 +1,11 @@
-// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、BMI 计算栏目与体重弹窗。
+// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、计算栏目（BMI 与每日营养素）与体重弹窗。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { BmiCalculator, type LatestWeight } from './src/components/BmiCalculator';
+import type { LatestWeight } from './src/components/BmiCalculator';
 import { BottomTabs, type TabKey } from './src/components/BottomTabs';
+import { CalcScreen } from './src/components/CalcScreen';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import { RECENT_DAYS } from './src/config';
@@ -100,7 +101,11 @@ export default function App() {
           />
         </View>
         <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
-          <BmiCalculator latestWeight={latestWeight} />
+          <CalcScreen
+            latestWeight={latestWeight}
+            today={today}
+            todayWeight={records[today]?.weight}
+          />
         </View>
         <BottomTabs activeTab={activeTab} onChange={setActiveTab} />
         {editingDate !== null ? (

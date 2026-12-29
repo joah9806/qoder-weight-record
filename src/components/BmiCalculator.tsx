@@ -1,6 +1,6 @@
 // BMI 计算组件：输入身高与体重（斤），展示 BMI 结果与中国成人体型范围；可带入最近体重，不修改打卡记录。
 import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   BMI_CATEGORY_LABELS,
   BMI_RANGES,
@@ -87,12 +87,7 @@ export function BmiCalculator({ latestWeight }: BmiCalculatorProps) {
   const categoryColor = result ? CATEGORY_COLORS[result.category] : colors.textPrimary;
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={styles.root}>
       <View style={styles.card}>
         <Text style={styles.title}>BMI 计算</Text>
         <Text style={styles.subtitle}>输入身高与体重，按中国成人标准估算体型范围</Text>
@@ -196,17 +191,13 @@ export function BmiCalculator({ latestWeight }: BmiCalculatorProps) {
           <Text style={styles.disclaimer}>参考中国成人 BMI 标准，仅作日常估算，不替代医学诊断。</Text>
         </View>
       ) : null}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
-  },
-  content: {
     gap: 10,
-    paddingBottom: 8,
   },
   card: {
     borderRadius: 14,

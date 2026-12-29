@@ -1,0 +1,312 @@
+// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量；不修改打卡记录。
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  DEFAULT_MACRO_RATES,
+  MACRO_KEYS,
+  MACRO_LABELS,
+  type MacroKey,
+  type MacroRates,
+  calculateDailyMacros,
+  formatGrams,
+  formatKg,
+  formatPerKg,
+  jinToKg,
+  parsePerKgInput,
+} from '../macros';
+import { formatShortDate, formatWeight } from '../records';
+import { colors } from '../theme';
+
+type MacroCalculatorProps = {
+  today: string;
+  todayWeight?: number;
+};
+
+const INITIAL_RATE_TEXTS: Record<MacroKey, string> = {
+  protein: String(DEFAULT_MACRO_RATES.protein),
+  carbs: String(DEFAULT_MACRO_RATES.carbs),
+  fat: String(DEFAULT_MACRO_RATES.fat),
+};
+
+const MACRO_COLORS: Record<MacroKey, string> = {
+  protein: colors.accent,
+  carbs: colors.warning,
+  fat: colors.info,
+};
+
+function resolveRates(texts: Record<MacroKey, string>): MacroRates | null {
+  const protein = parsePerKgInput(texts.protein);
+  const carbs = parsePerKgInput(texts.carbs);
+  const fat = parsePerKgInput(texts.fat);
+  if (protein === null || carbs === null || fat === null) return null;
+  return { protein, carbs, fat };
+}
+
+export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
+  const [rateTexts, setRateTexts] = useState<Record<MacroKey, string>>(INITIAL_RATE_TEXTS);
+
+  const rates = resolveRates(rateTexts);
+  const weightKg = todayWeight === undefined ? undefined : jinToKg(todayWeight);
+  const macros =
+    weightKg !== undefined && rates !== null ? calculateDailyMacros(weightKg, rates) : null;
+
+  const handleRateChange = (key: MacroKey, value: string) => {
+    setRateTexts((prev) => ({ ...prev, [key]: value }));
+  };
+
+  return (
+    <View testID="macro-card" style={styles.card}>
+      <Text style={styles.title}>每日营养素</Text>
+      <Text style={styles.subtitle}>按今日体重与每公斤目标估算今日摄入量</Text>
+
+      {todayWeight !== undefined && weightKg !== undefined ? (
+        <View testID="macro-today-weight" style={styles.weightBox}>
+          <View>
+            <Text style={styles.weightCaption}>今日体重（{formatShortDate(today)}）</Text>
+            <Text style={styles.weightValue}>{formatWeight(todayWeight)} 斤</Text>
+          </View>
+          <Text style={styles.weightKg}>{formatKg(weightKg)} kg</Text>
+        </View>
+      ) : (
+        <View testID="macro-weight-missing" style={styles.missingBox}>
+          <Text style={styles.missingTitle}>今日尚未记录体重</Text>
+          <Text style={styles.missingText}>
+            请先在“主页”填写今天（{formatShortDate(today)}）的体重，保存后这里会自动带入并计算。
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.rateHeader}>
+        <Text style={styles.sectionLabel}>每公斤体重目标</Text>
+        <Text style={styles.sectionUnit}>g / kg</Text>
+      </View>
+      <View style={styles.rateRow}>
+        {MACRO_KEYS.map((key) => (
+          <View key={key} style={styles.rateField}>
+            <Text style={styles.rateLabel}>{MACRO_LABELS[key]}</Text>
+            <TextInput
+              testID={`macro-${key}-input`}
+              style={styles.rateInput}
+              value={rateTexts[key]}
+              onChangeText={(value) => handleRateChange(key, value)}
+              placeholder="0"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
+              maxLength={5}
+              accessibilityLabel={`${MACRO_LABELS[key]}每公斤克数`}
+            />
+          </View>
+        ))}
+      </View>
+
+      {rates === null ? (
+        <Text testID="macro-error" style={styles.error} accessibilityLiveRegion="polite">
+          请输入 0 - 20 之间的每公斤克数，可保留两位小数
+        </Text>
+      ) : null}
+
+      {macros && rates ? (
+        <View testID="macro-result" style={styles.resultBox} accessibilityLiveRegion="polite">
+          <Text style={styles.resultCaption}>今日建议摄入</Text>
+          {MACRO_KEYS.map((key) => (
+            <View key={key} testID={`macro-${key}`} style={styles.macroRow}>
+              <View style={styles.macroLeft}>
+                <View style={[styles.dot, { backgroundColor: MACRO_COLORS[key] }]} />
+                <Text style={styles.macroLabel}>{MACRO_LABELS[key]}</Text>
+                <Text style={styles.macroRate}>每公斤 {formatPerKg(rates[key])} g</Text>
+              </View>
+              <Text style={styles.macroGrams}>
+                {formatGrams(macros[key])}
+                <Text style={styles.macroUnit}> g</Text>
+              </Text>
+            </View>
+          ))}
+          <Text style={styles.formula}>每日摄入量 = 今日体重 (kg) × 每公斤目标 (g/kg)</Text>
+        </View>
+      ) : null}
+
+      <Text style={styles.disclaimer}>以上为估算参考值，实际摄入请结合个人情况调整。</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    backgroundColor: colors.surface,
+  },
+  title: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  subtitle: {
+    marginTop: 4,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.textMuted,
+  },
+  weightBox: {
+    marginTop: 14,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.inputBackground,
+  },
+  weightCaption: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textMuted,
+  },
+  weightValue: {
+    marginTop: 2,
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  weightKg: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  missingBox: {
+    marginTop: 14,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.inputBackground,
+  },
+  missingTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.warning,
+  },
+  missingText: {
+    marginTop: 4,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.textMuted,
+  },
+  rateHeader: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  sectionUnit: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  rateRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  rateField: {
+    flex: 1,
+  },
+  rateLabel: {
+    marginBottom: 6,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  rateInput: {
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.inputBackground,
+    paddingHorizontal: 4,
+    fontSize: 17,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  error: {
+    marginTop: 8,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.danger,
+  },
+  resultBox: {
+    marginTop: 14,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.inputBackground,
+  },
+  resultCaption: {
+    marginBottom: 4,
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
+  macroRow: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  macroLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  macroLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  macroRate: {
+    marginLeft: 8,
+    fontSize: 11,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  macroGrams: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  macroUnit: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
+  formula: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.textMuted,
+  },
+  disclaimer: {
+    marginTop: 12,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.textMuted,
+  },
+});

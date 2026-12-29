@@ -273,6 +273,89 @@ try {
   assert((await page.getByTestId('bmi-height-input').inputValue()) === '180', '切换栏目后应保留计算输入');
   console.log('✓ BMI 计算、自动带入最新体重、输入校验与栏目切换正常');
 
+  // 8. 每日营养素：自动读取今日体重，按每公斤目标克数实时计算蛋白质、碳水与脂肪
+  const macroWeightText = (await page.getByTestId('macro-today-weight').textContent()) ?? '';
+  assert(
+    macroWeightText.includes(today.slice(5)) &&
+      macroWeightText.includes('152.6 斤') &&
+      macroWeightText.includes('76.3 kg'),
+    '营养素计算应自动带入今日体重 152.6 斤并换算为 76.3 kg',
+  );
+  assert((await page.getByTestId('macro-protein-input').inputValue()) === '0.5', '蛋白质默认应为 0.5 g/kg');
+  assert((await page.getByTestId('macro-carbs-input').inputValue()) === '0.8', '碳水默认应为 0.8 g/kg');
+  assert((await page.getByTestId('macro-fat-input').inputValue()) === '0.6', '脂肪默认应为 0.6 g/kg');
+  assert(
+    ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('38.2'),
+    '152.6 斤 × 0.5 g/kg 蛋白质应为 38.2 g',
+  );
+  assert(
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61'),
+    '152.6 斤 × 0.8 g/kg 碳水应为 61 g',
+  );
+  assert(
+    ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
+    '152.6 斤 × 0.6 g/kg 脂肪应为 45.8 g',
+  );
+
+  await page.getByTestId('macro-carbs-input').fill('1');
+  assert(
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('76.3'),
+    '碳水改为 1 g/kg 后应实时更新为 76.3 g',
+  );
+  await page.getByTestId('macro-carbs-input').fill('25');
+  await page.getByText('请输入 0 - 20 之间的每公斤克数，可保留两位小数').waitFor();
+  assert((await page.getByTestId('macro-result').count()) === 0, '目标克数无效时不应展示营养素结果');
+  await page.getByTestId('macro-carbs-input').fill('0.8');
+  await page.getByTestId('macro-result').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61'),
+    '恢复 0.8 g/kg 后碳水应恢复为 61 g',
+  );
+
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const card = document.querySelector('[data-testid="macro-card"]');
+    let node = card?.parentElement ?? null;
+    while (node && card) {
+      const style = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+        const cardTop = card.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+        node.style.paddingBottom = '72px';
+        node.scrollTop = Math.max(0, cardTop - 8);
+        break;
+      }
+      node = node.parentElement;
+    }
+  });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(outDir, '05-macro-calc.png') });
+
+  // 清除今日体重后应提示先记录；重新保存后自动恢复计算
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  await cell(today, 'weight').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await page.getByTestId('weight-clear').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('macro-weight-missing').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('macro-result').count()) === 0, '未记录今日体重时不应展示营养素结果');
+
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  await cell(today, 'weight').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await page.getByTestId('weight-input').fill('152.6');
+  await page.getByTestId('weight-save').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('macro-today-weight').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('38.2'),
+    '重新保存今日体重后营养素结果应自动恢复',
+  );
+  console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
+
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');
 } catch (error) {
