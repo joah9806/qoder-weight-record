@@ -75,7 +75,7 @@ describe('resolveWeightInput', () => {
       edited: false,
     });
     expect(resolveWeightInput({ weight: 151, dateKey: '2026-12-29' }, draft)).toEqual({
-      input: '151',
+      input: '151.0',
       edited: false,
     });
     expect(resolveWeightInput(latest, { text: '140', baseKey: '' })).toEqual({

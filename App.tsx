@@ -117,6 +117,7 @@ export default function App() {
               dateKeys={dateKeys}
               records={records}
               today={today}
+              editingDate={editingDate}
               onToggle={handleToggle}
               onEditWeight={setEditingDate}
             />

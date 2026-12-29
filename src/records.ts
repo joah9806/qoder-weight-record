@@ -81,6 +81,7 @@ export function parseWeightInput(input: string): number | null {
   return value;
 }
 
+// 体重统一显示一位小数，与表格、BMI、趋势和弹窗保持一致
 export function formatWeight(weight: number): string {
-  return Number.isInteger(weight) ? String(weight) : String(Math.round(weight * 10) / 10);
+  return (Math.round(weight * 10) / 10).toFixed(1);
 }

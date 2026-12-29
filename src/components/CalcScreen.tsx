@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    gap: 10,
-    paddingBottom: 8,
+    gap: 16,
+    paddingBottom: 16,
   },
 });

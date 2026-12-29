@@ -100,9 +100,10 @@ describe('体重输入校验与格式化', () => {
     expect(parseWeightInput('12.')).toBeNull();
   });
 
-  it('格式化时去掉多余的小数零', () => {
-    expect(formatWeight(150)).toBe('150');
+  it('统一格式化为一位小数', () => {
+    expect(formatWeight(150)).toBe('150.0');
     expect(formatWeight(150.2)).toBe('150.2');
-    expect(formatWeight(72.0)).toBe('72');
+    expect(formatWeight(72.0)).toBe('72.0');
+    expect(formatWeight(152.56)).toBe('152.6');
   });
 });

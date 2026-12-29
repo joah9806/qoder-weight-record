@@ -42,10 +42,9 @@ export function calculateDailyMacros(weightKg: number, rates: MacroRates): Macro
   };
 }
 
-// 克数四舍五入保留一位小数，整数省略小数位
+// 克数统一四舍五入保留一位小数
 export function formatGrams(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return (Math.round(value * 10) / 10).toFixed(1);
 }
 
 export function formatKg(weightKg: number): string {

@@ -81,6 +81,23 @@ try {
 
   const cell = (dateKey, field) => page.getByTestId(`cell-${dateKey}-${field}`);
   const cellText = async (dateKey, field) => (await cell(dateKey, field).textContent()) ?? '';
+  const waitForCellText = async (dateKey, field, expected) => {
+    const targetId = `cell-${dateKey}-${field}`;
+    try {
+      await page.waitForFunction(
+        ({ id, text }) => {
+          const el = document.querySelector(`[data-testid="${id}"]`);
+          return el !== null && (el.textContent ?? '') === text;
+        },
+        { id: targetId, text: expected },
+        { timeout: 3000 },
+      );
+    } catch {
+      throw new Error(
+        `断言失败: ${dateKey} ${field} 应显示为 "${expected}"，实际为 "${await cellText(dateKey, field)}"`,
+      );
+    }
+  };
   const styleOf = (locator, property) =>
     locator.evaluate((el, prop) => window.getComputedStyle(el).getPropertyValue(prop), property);
   const longPress = async (locator) => {
@@ -181,22 +198,54 @@ try {
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
-  assert((await cellText(today, 'breakfast')) === '✓', '点击后早餐应打勾');
+  await waitForCellText(today, 'breakfast', '✓');
   await cell(today, 'breakfast').click();
-  assert((await cellText(today, 'breakfast')) === '', '再次点击应取消打勾');
+  await waitForCellText(today, 'breakfast', '');
   await cell(today, 'breakfast').click();
-  assert((await cellText(today, 'breakfast')) === '✓', '第三次点击应重新打勾');
+  await waitForCellText(today, 'breakfast', '✓');
   console.log('✓ 单元格打卡切换正常');
 
-  // 2.1 历史日期轻点不修改，长按才可修改
+  // 2.1 历史日期轻点不修改，长按进度线伸展且松手回落，长按才可修改
+  assert(
+    (await page.getByTestId(`cell-${today}-breakfast-hold`).count()) === 0,
+    '当天单元格不应显示长按进度条',
+  );
+  const historyHoldBar = page.getByTestId(`cell-${yesterday}-breakfast-hold`);
+  assert((await historyHoldBar.count()) === 1, '历史单元格应包含长按进度条');
+  const historyCellBox = await cell(yesterday, 'breakfast').boundingBox();
+  assert(historyCellBox !== null, '历史早餐单元格应可见');
+  await page.mouse.move(
+    historyCellBox.x + historyCellBox.width / 2,
+    historyCellBox.y + historyCellBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.waitForTimeout(200);
+  const holdTransform = await styleOf(historyHoldBar, 'transform');
+  const holdScaleX = (() => {
+    const matrix = holdTransform.match(/matrix\(([^)]+)\)/);
+    if (matrix) return Number(matrix[1].split(',')[0]);
+    const scale = holdTransform.match(/scaleX\(([^)]+)\)/);
+    if (scale) return Number(scale[1]);
+    return holdTransform === 'none' ? 1 : 0;
+  })();
+  assert(holdScaleX > 0.05, '按住历史单元格时进度条应伸展');
+  await page.mouse.up();
+  await page.waitForTimeout(240);
+  const resetTransform = await styleOf(historyHoldBar, 'transform');
+  assert(
+    resetTransform === 'none' ||
+      resetTransform.startsWith('matrix(0') ||
+      resetTransform.startsWith('scaleX(0'),
+    '松手后长按进度条应回落',
+  );
   await cell(yesterday, 'breakfast').click();
   assert((await cellText(yesterday, 'breakfast')) === '', '轻点历史打卡不应修改');
   await page.getByTestId('history-long-press-hint').waitFor({ state: 'visible' });
   await page.getByTestId('history-long-press-hint').waitFor({ state: 'hidden', timeout: 4000 });
   await longPress(cell(yesterday, 'breakfast'));
-  assert((await cellText(yesterday, 'breakfast')) === '✓', '长按历史打卡应打勾');
+  await waitForCellText(yesterday, 'breakfast', '✓');
   await longPress(cell(yesterday, 'breakfast'));
-  assert((await cellText(yesterday, 'breakfast')) === '', '再次长按历史打卡应取消');
+  await waitForCellText(yesterday, 'breakfast', '');
   await cell(twoDaysAgo, 'weight').click();
   await page.waitForTimeout(150);
   assert((await page.getByTestId('weight-input').count()) === 0, '轻点历史体重不应打开输入框');
@@ -211,12 +260,17 @@ try {
   await page.getByTestId('weight-save').click();
   await page.getByText('请输入 0.1 - 999.9 之间的体重，可保留一位小数').waitFor();
   await page.getByTestId('weight-input').fill('152.6');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(320);
   await page.screenshot({ path: path.join(outDir, '02-weight-input.png') });
   await page.getByTestId('weight-save').click();
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
-  assert((await cellText(today, 'weight')) === '152.6', '保存后应显示 152.6');
-  console.log('✓ 体重输入校验与保存正常');
+  await waitForCellText(today, 'weight', '152.6');
+  await page.waitForFunction(
+    (id) => document.activeElement?.getAttribute('data-testid') === id,
+    `cell-${today}-weight`,
+    { timeout: 1500 },
+  );
+  console.log('✓ 体重输入校验与保存正常，弹窗关闭后焦点回到体重单元格');
 
   // 4. 填充几行示例数据（测试数据）；今天早餐已在第 2 步打勾
   const sample = [
@@ -225,9 +279,18 @@ try {
     { date: twoDaysAgo, meals: ['breakfast', 'lunch'], cardio: true, strength: true },
   ];
   for (const item of sample) {
-    for (const field of item.meals) await modifyCell(item.date, field);
-    if (item.cardio) await modifyCell(item.date, 'cardio');
-    if (item.strength) await modifyCell(item.date, 'strength');
+    for (const field of item.meals) {
+      await modifyCell(item.date, field);
+      await waitForCellText(item.date, field, '✓');
+    }
+    if (item.cardio) {
+      await modifyCell(item.date, 'cardio');
+      await waitForCellText(item.date, 'cardio', '✓');
+    }
+    if (item.strength) {
+      await modifyCell(item.date, 'strength');
+      await waitForCellText(item.date, 'strength', '✓');
+    }
   }
   for (const [date, weight] of [
     [yesterday, '152.1'],
@@ -237,8 +300,9 @@ try {
     await page.getByTestId('weight-input').fill(weight);
     await page.getByTestId('weight-save').click();
     await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+    await waitForCellText(date, 'weight', weight);
   }
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(320);
   await page.screenshot({ path: path.join(outDir, '03-home-filled.png') });
   console.log('✓ 示例数据填充完成并已截图');
 
@@ -279,9 +343,21 @@ try {
     '体重输入框下方应提示已带入最新体重',
   );
 
+  const calcBoxBefore = await page.getByTestId('bmi-calculate').boundingBox();
   await page.getByTestId('bmi-calculate').click();
   await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
+  const calcBoxAfter = await page.getByTestId('bmi-calculate').boundingBox();
+  assert(
+    calcBoxBefore !== null && calcBoxAfter !== null && Math.abs(calcBoxBefore.y - calcBoxAfter.y) < 1,
+    '身高错误提示出现时不应顶开计算按钮',
+  );
   assert((await page.getByTestId('bmi-result').count()) === 0, '身高无效时不应展示结果');
+  await page.waitForTimeout(180);
+  assert(
+    (await styleOf(page.getByTestId('bmi-height-input').locator('..'), 'border-top-color')) ===
+      'rgb(229, 128, 111)',
+    '身高校验失败后输入框边框应显示错误色',
+  );
 
   await page.getByTestId('bmi-height-input').fill('abc');
   await page.getByTestId('bmi-calculate').click();
@@ -318,12 +394,19 @@ try {
     (await page.getByTestId('bmi-height-input').inputValue()) === '175',
     '刷新后应恢复上次输入的身高 175',
   );
+  await page.getByTestId('bmi-height-input').click();
+  await page.waitForTimeout(180);
+  assert(
+    (await styleOf(page.getByTestId('bmi-height-input').locator('..'), 'border-top-color')) ===
+      'rgb(88, 214, 141)',
+    '输入框聚焦后边框应显示强调色',
+  );
   await page.getByTestId('bmi-height-input').fill('180');
   await page.getByTestId('bmi-calculate').click();
   await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
   assert((await page.getByTestId('bmi-value').textContent()) === '23.5', '180cm/152.6斤应为 BMI 23.5');
   assert((await page.getByTestId('bmi-category').textContent()) === '正常', 'BMI 23.5 应分类为正常');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(320);
   await page.screenshot({ path: path.join(outDir, '04-bmi-calc.png') });
 
   await page.getByTestId('tab-home').click();
@@ -350,8 +433,8 @@ try {
     '152.6 斤 × 0.5 g/kg 蛋白质应为 38.2 g',
   );
   assert(
-    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61'),
-    '152.6 斤 × 0.8 g/kg 碳水应为 61 g',
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61.0'),
+    '152.6 斤 × 0.8 g/kg 碳水应为 61.0 g',
   );
   assert(
     ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
@@ -369,8 +452,8 @@ try {
   await page.getByTestId('macro-carbs-input').fill('0.8');
   await page.getByTestId('macro-result').waitFor({ state: 'visible' });
   assert(
-    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61'),
-    '恢复 0.8 g/kg 后碳水应恢复为 61 g',
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61.0'),
+    '恢复 0.8 g/kg 后碳水应恢复为 61.0 g',
   );
 
   await page.evaluate(() => {
@@ -446,6 +529,7 @@ try {
 
   assert((await trendRange.getAttribute('aria-selected')) === 'true', '体重趋势默认应选择近30天');
   assert((await trendText('trend-latest')).includes('152.6 斤'), '趋势最新体重应为 152.6 斤');
+  assert((await trendText('trend-change')).includes('较区间首日'), '区间变化应说明对比基准为区间首日');
   assert((await trendText('trend-change')).includes('-2.2 斤'), '近30天区间变化应为 -2.2 斤');
   assert((await trendText('trend-average')).includes('153.4 斤'), '近30天平均值应为 153.4 斤');
   assert((await trendText('trend-min')).includes('152.1 斤'), '近30天最低值应为 152.1 斤');
@@ -565,7 +649,7 @@ try {
     (await styleOf(cell(today, 'weight').getByText('152.6'), 'color')) === 'rgb(15, 23, 19)',
     '浅色模式表格体重文字应为黑色',
   );
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '06-light-home.png') });
 
   await cell(today, 'weight').click();
@@ -578,7 +662,7 @@ try {
     (await styleOf(page.getByTestId('weight-input'), 'color')) === 'rgb(15, 23, 19)',
     '浅色模式体重输入框文字应为黑色',
   );
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(320);
   await page.screenshot({ path: path.join(outDir, '07-light-weight-modal.png') });
   await page.getByTestId('weight-cancel').click();
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
@@ -701,6 +785,41 @@ try {
   );
   await clockContext.close();
   console.log('✓ 身高持久化与次日主页录入后手动体重自动同步正常');
+
+  // 12. 减弱动效：系统开启“减弱动态效果”时，打卡与体重弹窗仍正常完成
+  const reducedContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  const reducedPage = await reducedContext.newPage();
+  reducedPage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`reduced console: ${msg.text()}`);
+  });
+  reducedPage.on('pageerror', (err) => errors.push(`reduced pageerror: ${err.message}`));
+  await reducedPage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  const reducedCell = (field) => reducedPage.getByTestId(`cell-${today}-${field}`);
+  await reducedCell('weight').waitFor({ state: 'visible', timeout: 15000 });
+  await reducedCell('breakfast').click();
+  await reducedPage.waitForFunction(
+    (id) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === '✓',
+    `cell-${today}-breakfast`,
+    { timeout: 3000 },
+  );
+  await reducedCell('weight').click();
+  await reducedPage.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await reducedPage.getByTestId('weight-input').fill('150');
+  await reducedPage.getByTestId('weight-save').click();
+  await reducedPage.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  await reducedPage.waitForFunction(
+    (id) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === '150.0',
+    `cell-${today}-weight`,
+    { timeout: 3000 },
+  );
+  await reducedContext.close();
+  console.log('✓ 减弱动效模式下打卡与体重弹窗正常');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');
