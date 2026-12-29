@@ -1,11 +1,12 @@
 # Qoder KY — 体重记录表
 
-一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录最近 30 天的**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练；底部提供 **主页 / 计算** 两个栏目，计算栏目内置 BMI 计算与每日营养素摄入计算。无需注册登录，数据仅保存在本机。
+一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录最近 30 天的**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练；底部提供 **主页 / 计算** 两个栏目，计算栏目内置 BMI 计算与每日营养素摄入计算。支持自动跟随系统深浅外观。无需注册登录，数据仅保存在本机。
 
 ## 功能
 
 - **底部栏目**：底部固定“主页 / 计算”两个栏目，可随时切换。
-- **整页表格**：主页只有一张深色表格，无标题、无多余元素。
+- **深浅模式**：自动跟随系统外观，深色模式保持原有深色主题，浅色模式为白底黑字的简洁亮色主题；系统切换深浅外观时界面实时更新。
+- **整页表格**：主页只有一张整页表格，无标题、无多余元素。
 - **最近一个月滚动窗口**：只显示最近 30 天（含今天），最近的一天排在最上面，往下依次是前一天。
 - **自动新增当天行**：每天 0 点后（或从后台切回前台时）表格顶部自动出现新一天的空行，同时滚出 30 天前的旧行；历史数据仍保留在本机。
 - **表格打卡**：当天点按早餐 / 午餐 / 晚餐 / 有氧 / 力量的格子即可打勾，再点一次取消；历史日期轻点只提示不修改，需长按单元格才能修改，避免误触。
@@ -26,7 +27,11 @@
 | --- | --- |
 | ![BMI 计算](docs/screenshots/04-bmi-calc.png) | ![每日营养素计算](docs/screenshots/05-macro-calc.png) |
 
-截图由 `npm run screenshot` 使用测试数据自动生成（手机视口 390×844）。
+| 打卡示例（浅色） | 体重输入弹窗（浅色） | 每日营养素（浅色） |
+| --- | --- | --- |
+| ![打卡示例（浅色）](docs/screenshots/06-light-home.png) | ![体重输入弹窗（浅色）](docs/screenshots/07-light-weight-modal.png) | ![每日营养素（浅色）](docs/screenshots/08-light-calc.png) |
+
+截图由 `npm run screenshot` 使用测试数据自动生成（手机视口 390×844，深色与浅色模式分别拍摄）。
 
 ## 运行
 
@@ -45,7 +50,7 @@ npm run web
 ```bash
 npm run typecheck   # TypeScript 类型检查
 npm run lint        # ESLint 检查
-npm test            # 单元测试（最近日期范围、打卡切换、体重校验、BMI 与每日营养素计算等）
+npm test            # 单元测试（最近日期范围、打卡切换、体重校验、BMI、每日营养素与深浅主题等）
 npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web
 ```
 
@@ -53,28 +58,29 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.7.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.7.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.8.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.8.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.7.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.8.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
-Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · Vitest · Playwright（Edge）
+Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · expo-system-ui · Vitest · Playwright（Edge）
 
 ## 目录结构
 
 ```text
 App.tsx                           应用入口：加载记录，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.7.0）
+app.json                          应用元信息与版本号（version 0.8.0），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：最近日期范围、打卡切换、体重校验与格式化
 src/bmi.ts                        BMI 领域纯函数：身高解析、BMI 计算与中国成人分类
 src/macros.ts                     营养素领域纯函数：每公斤目标校验与每日蛋白质/碳水/脂肪计算
 src/storage.ts                    本地存储（AsyncStorage JSON），后续可替换为云端实现
-src/theme.ts                      深色主题颜色令牌
+src/theme.ts                      深浅主题颜色令牌与模式解析
+src/useTheme.ts                   跟随系统外观的主题 Hook
 src/components/RecordTable.tsx    打卡表格组件
 src/components/WeightModal.tsx    体重输入弹窗
 src/components/BmiCalculator.tsx  BMI 计算组件
@@ -84,6 +90,7 @@ src/components/BottomTabs.tsx     底部“主页 / 计算”栏目组件
 src/records.test.ts               打卡与体重单元测试
 src/bmi.test.ts                   BMI 单元测试
 src/macros.test.ts                每日营养素单元测试
+src/theme.test.ts                 深浅主题单元测试
 scripts/screenshot.mjs            浏览器交互检查与截图脚本
 docs/screenshots/                 README 截图
 ```

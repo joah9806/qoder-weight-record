@@ -1,5 +1,5 @@
 // 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量；不修改打卡记录。
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   DEFAULT_MACRO_RATES,
@@ -15,7 +15,8 @@ import {
   parsePerKgInput,
 } from '../macros';
 import { formatShortDate, formatWeight } from '../records';
-import { colors } from '../theme';
+import type { ThemeColors } from '../theme';
+import { useTheme } from '../useTheme';
 
 type MacroCalculatorProps = {
   today: string;
@@ -28,12 +29,6 @@ const INITIAL_RATE_TEXTS: Record<MacroKey, string> = {
   fat: String(DEFAULT_MACRO_RATES.fat),
 };
 
-const MACRO_COLORS: Record<MacroKey, string> = {
-  protein: colors.accent,
-  carbs: colors.warning,
-  fat: colors.info,
-};
-
 function resolveRates(texts: Record<MacroKey, string>): MacroRates | null {
   const protein = parsePerKgInput(texts.protein);
   const carbs = parsePerKgInput(texts.carbs);
@@ -43,7 +38,15 @@ function resolveRates(texts: Record<MacroKey, string>): MacroRates | null {
 }
 
 export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [rateTexts, setRateTexts] = useState<Record<MacroKey, string>>(INITIAL_RATE_TEXTS);
+
+  const macroColors: Record<MacroKey, string> = {
+    protein: colors.accent,
+    carbs: colors.warning,
+    fat: colors.info,
+  };
 
   const rates = resolveRates(rateTexts);
   const weightKg = todayWeight === undefined ? undefined : jinToKg(todayWeight);
@@ -111,7 +114,7 @@ export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
           {MACRO_KEYS.map((key) => (
             <View key={key} testID={`macro-${key}`} style={styles.macroRow}>
               <View style={styles.macroLeft}>
-                <View style={[styles.dot, { backgroundColor: MACRO_COLORS[key] }]} />
+                <View style={[styles.dot, { backgroundColor: macroColors[key] }]} />
                 <Text style={styles.macroLabel}>{MACRO_LABELS[key]}</Text>
                 <Text style={styles.macroRate}>每公斤 {formatPerKg(rates[key])} g</Text>
               </View>
@@ -130,183 +133,185 @@ export function MacroCalculator({ today, todayWeight }: MacroCalculatorProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    backgroundColor: colors.surface,
-  },
-  title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  subtitle: {
-    marginTop: 4,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.textMuted,
-  },
-  weightBox: {
-    marginTop: 14,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.inputBackground,
-  },
-  weightCaption: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textMuted,
-  },
-  weightValue: {
-    marginTop: 2,
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums'],
-  },
-  weightKg: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.accent,
-    fontVariant: ['tabular-nums'],
-  },
-  missingBox: {
-    marginTop: 14,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.inputBackground,
-  },
-  missingTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.warning,
-  },
-  missingText: {
-    marginTop: 4,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.textMuted,
-  },
-  rateHeader: {
-    marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  sectionUnit: {
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  rateRow: {
-    marginTop: 8,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  rateField: {
-    flex: 1,
-  },
-  rateLabel: {
-    marginBottom: 6,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  rateInput: {
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.inputBackground,
-    paddingHorizontal: 4,
-    fontSize: 17,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  error: {
-    marginTop: 8,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.danger,
-  },
-  resultBox: {
-    marginTop: 14,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.inputBackground,
-  },
-  resultCaption: {
-    marginBottom: 4,
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textMuted,
-  },
-  macroRow: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  macroLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  macroLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  macroRate: {
-    marginLeft: 8,
-    fontSize: 11,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  macroGrams: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums'],
-  },
-  macroUnit: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textMuted,
-  },
-  formula: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textMuted,
-  },
-  disclaimer: {
-    marginTop: 12,
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textMuted,
-  },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    card: {
+      borderRadius: 14,
+      paddingHorizontal: 18,
+      paddingVertical: 18,
+      backgroundColor: colors.surface,
+    },
+    title: {
+      fontSize: 20,
+      lineHeight: 26,
+      fontWeight: '700',
+      color: colors.textPrimary,
+    },
+    subtitle: {
+      marginTop: 4,
+      fontSize: 12,
+      lineHeight: 18,
+      color: colors.textMuted,
+    },
+    weightBox: {
+      marginTop: 14,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.inputBackground,
+    },
+    weightCaption: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.textMuted,
+    },
+    weightValue: {
+      marginTop: 2,
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    weightKg: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: colors.accent,
+      fontVariant: ['tabular-nums'],
+    },
+    missingBox: {
+      marginTop: 14,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      backgroundColor: colors.inputBackground,
+    },
+    missingTitle: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.warning,
+    },
+    missingText: {
+      marginTop: 4,
+      fontSize: 12,
+      lineHeight: 18,
+      color: colors.textMuted,
+    },
+    rateHeader: {
+      marginTop: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sectionLabel: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.textSecondary,
+    },
+    sectionUnit: {
+      fontSize: 12,
+      color: colors.textMuted,
+    },
+    rateRow: {
+      marginTop: 8,
+      flexDirection: 'row',
+      gap: 8,
+    },
+    rateField: {
+      flex: 1,
+    },
+    rateLabel: {
+      marginBottom: 6,
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
+    rateInput: {
+      height: 44,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBackground,
+      paddingHorizontal: 4,
+      fontSize: 17,
+      fontWeight: '600',
+      color: colors.textPrimary,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    error: {
+      marginTop: 8,
+      fontSize: 12,
+      lineHeight: 17,
+      color: colors.danger,
+    },
+    resultBox: {
+      marginTop: 14,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      backgroundColor: colors.inputBackground,
+    },
+    resultCaption: {
+      marginBottom: 4,
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.textMuted,
+    },
+    macroRow: {
+      minHeight: 40,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    macroLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 1,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      marginRight: 8,
+    },
+    macroLabel: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.textPrimary,
+    },
+    macroRate: {
+      marginLeft: 8,
+      fontSize: 11,
+      color: colors.textMuted,
+      fontVariant: ['tabular-nums'],
+    },
+    macroGrams: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: colors.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    macroUnit: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.textMuted,
+    },
+    formula: {
+      marginTop: 8,
+      paddingTop: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      fontSize: 11,
+      lineHeight: 16,
+      color: colors.textMuted,
+    },
+    disclaimer: {
+      marginTop: 12,
+      fontSize: 11,
+      lineHeight: 16,
+      color: colors.textMuted,
+    },
+  });
+}

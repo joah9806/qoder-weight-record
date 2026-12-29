@@ -1,5 +1,5 @@
 // 打卡表格组件：渲染日期 × 指标表格并响应单元格交互；当天点按即可修改，历史日期需长按修改；不读写存储。
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   CHECK_FIELDS,
@@ -10,7 +10,8 @@ import {
   formatShortDate,
   formatWeight,
 } from '../records';
-import { colors } from '../theme';
+import type { ThemeColors } from '../theme';
+import { useTheme } from '../useTheme';
 
 type RecordTableProps = {
   dateKeys: string[];
@@ -20,10 +21,13 @@ type RecordTableProps = {
   onEditWeight: (dateKey: string) => void;
 };
 
+type RecordTableStyles = ReturnType<typeof createStyles>;
+
 type RecordRowProps = {
   dateKey: string;
   record?: DailyRecord;
   isToday: boolean;
+  styles: RecordTableStyles;
   onToggle: (dateKey: string, field: CheckField) => void;
   onEditWeight: (dateKey: string) => void;
   onLongPressRequired: () => void;
@@ -37,6 +41,7 @@ function RecordRow({
   dateKey,
   record,
   isToday,
+  styles,
   onToggle,
   onEditWeight,
   onLongPressRequired,
@@ -97,13 +102,13 @@ function RecordRow({
   );
 }
 
-function RowSeparator() {
-  return <View style={styles.separator} />;
-}
-
 export function RecordTable({ dateKeys, records, today, onToggle, onEditWeight }: RecordTableProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [hintVisible, setHintVisible] = useState(false);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const renderSeparator = useCallback(() => <View style={styles.separator} />, [styles]);
 
   const showLongPressHint = useCallback(() => {
     setHintVisible(true);
@@ -140,12 +145,13 @@ export function RecordTable({ dateKeys, records, today, onToggle, onEditWeight }
               dateKey={item}
               record={records[item]}
               isToday={item === today}
+              styles={styles}
               onToggle={onToggle}
               onEditWeight={onEditWeight}
               onLongPressRequired={showLongPressHint}
             />
           )}
-          ItemSeparatorComponent={RowSeparator}
+          ItemSeparatorComponent={renderSeparator}
           showsVerticalScrollIndicator={false}
           initialNumToRender={20}
         />
@@ -161,95 +167,97 @@ export function RecordTable({ dateKeys, records, today, onToggle, onEditWeight }
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  card: {
-    flex: 1,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  headerRow: {
-    height: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.headerSurface,
-  },
-  headerText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  dateHeaderText: {
-    textAlign: 'left',
-  },
-  row: {
-    height: 46,
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  cell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateCol: {
-    flex: 1.15,
-  },
-  weightCol: {
-    flex: 1.5,
-  },
-  checkCol: {
-    flex: 1,
-  },
-  dateCell: {
-    alignItems: 'flex-start',
-    paddingLeft: 14,
-  },
-  dateText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  todayDateText: {
-    color: colors.accent,
-    fontWeight: '700',
-  },
-  weightText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    fontVariant: ['tabular-nums'],
-  },
-  checkText: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.accent,
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-  },
-  hintWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 20,
-    alignItems: 'center',
-  },
-  hintPill: {
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.headerSurface,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  hintText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+    },
+    card: {
+      flex: 1,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      overflow: 'hidden',
+    },
+    headerRow: {
+      height: 42,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.headerSurface,
+    },
+    headerText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.textMuted,
+      textAlign: 'center',
+    },
+    dateHeaderText: {
+      textAlign: 'left',
+    },
+    row: {
+      height: 46,
+      flexDirection: 'row',
+      alignItems: 'stretch',
+    },
+    cell: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dateCol: {
+      flex: 1.15,
+    },
+    weightCol: {
+      flex: 1.5,
+    },
+    checkCol: {
+      flex: 1,
+    },
+    dateCell: {
+      alignItems: 'flex-start',
+      paddingLeft: 14,
+    },
+    dateText: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: colors.textSecondary,
+    },
+    todayDateText: {
+      color: colors.accent,
+      fontWeight: '700',
+    },
+    weightText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    checkText: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: colors.accent,
+    },
+    separator: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
+    },
+    hintWrap: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 20,
+      alignItems: 'center',
+    },
+    hintPill: {
+      borderRadius: 999,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.headerSurface,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    hintText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.textSecondary,
+    },
+  });
+}

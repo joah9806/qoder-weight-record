@@ -1,7 +1,9 @@
 // 底部栏目组件：渲染“主页 / 计算”两个栏目入口并反馈当前选中项；不负责栏目内容与记录数据。
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import type { ThemeColors } from '../theme';
+import { useTheme } from '../useTheme';
 
 export type TabKey = 'home' | 'calc';
 
@@ -17,6 +19,8 @@ type BottomTabsProps = {
 
 export function BottomTabs({ activeTab, onChange }: BottomTabsProps) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View
@@ -45,40 +49,42 @@ export function BottomTabs({ activeTab, onChange }: BottomTabsProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    paddingTop: 6,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 4,
-    paddingBottom: 8,
-  },
-  indicator: {
-    width: 18,
-    height: 3,
-    borderRadius: 2,
-    marginBottom: 6,
-    backgroundColor: 'transparent',
-  },
-  indicatorActive: {
-    backgroundColor: colors.accent,
-  },
-  label: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '500',
-    color: colors.textMuted,
-  },
-  labelActive: {
-    color: colors.accent,
-    fontWeight: '700',
-  },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: {
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      paddingTop: 6,
+    },
+    tab: {
+      flex: 1,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingTop: 4,
+      paddingBottom: 8,
+    },
+    indicator: {
+      width: 18,
+      height: 3,
+      borderRadius: 2,
+      marginBottom: 6,
+      backgroundColor: 'transparent',
+    },
+    indicatorActive: {
+      backgroundColor: colors.accent,
+    },
+    label: {
+      fontSize: 13,
+      lineHeight: 17,
+      fontWeight: '500',
+      color: colors.textMuted,
+    },
+    labelActive: {
+      color: colors.accent,
+      fontWeight: '700',
+    },
+  });
+}

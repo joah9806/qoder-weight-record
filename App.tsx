@@ -19,9 +19,12 @@ import {
   toggleCheck,
 } from './src/records';
 import { loadRecords, saveRecords } from './src/storage';
-import { colors } from './src/theme';
+import type { ThemeColors } from './src/theme';
+import { useTheme } from './src/useTheme';
 
 export default function App() {
+  const { scheme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [records, setRecords] = useState<RecordsMap>({});
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [today, setToday] = useState(() => todayKey());
@@ -89,8 +92,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <StatusBar style="light" />
+      <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
+        <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
         <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
           <RecordTable
             dateKeys={dateKeys}
@@ -129,17 +132,19 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  page: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  hidden: {
-    display: 'none',
-  },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    page: {
+      flex: 1,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    hidden: {
+      display: 'none',
+    },
+  });
+}

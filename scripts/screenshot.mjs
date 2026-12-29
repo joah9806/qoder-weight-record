@@ -70,6 +70,7 @@ try {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     locale: 'zh-CN',
+    colorScheme: 'dark',
   });
   const page = await context.newPage();
   const errors = [];
@@ -80,6 +81,8 @@ try {
 
   const cell = (dateKey, field) => page.getByTestId(`cell-${dateKey}-${field}`);
   const cellText = async (dateKey, field) => (await cell(dateKey, field).textContent()) ?? '';
+  const styleOf = (locator, property) =>
+    locator.evaluate((el, prop) => window.getComputedStyle(el).getPropertyValue(prop), property);
   const longPress = async (locator) => {
     const box = await locator.boundingBox();
     assert(box !== null, '长按目标应可见');
@@ -95,6 +98,15 @@ try {
   // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/计算两栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  const appRoot = page.getByTestId('app-root');
+  assert(
+    (await styleOf(appRoot, 'background-color')) === 'rgb(13, 19, 16)',
+    '深色模式页面背景应为深色',
+  );
+  assert(
+    (await styleOf(page.getByText('体重', { exact: true }), 'color')) === 'rgb(147, 165, 154)',
+    '深色模式文字应使用深色主题色',
+  );
   assert((await page.getByText('体重记录表').count()) === 0, '主页不应显示标题');
   assert((await page.getByText(/Qoder v/).count()) === 0, '主页不应显示页脚');
   assert((await page.getByText('体重', { exact: true }).count()) === 1, '表头应显示“体重”');
@@ -355,6 +367,77 @@ try {
     '重新保存今日体重后营养素结果应自动恢复',
   );
   console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
+
+  // 9. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForTimeout(250);
+  assert(
+    (await styleOf(appRoot, 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式页面背景应为白色',
+  );
+  assert(
+    (await styleOf(page.getByText('BMI 计算', { exact: true }), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式主文字应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('macro-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式卡片背景应为白色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('macro-carbs-input'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式输入文字应为黑色',
+  );
+
+  // 浅色每日营养素截图
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const card = document.querySelector('[data-testid="macro-card"]');
+    let node = card?.parentElement ?? null;
+    while (node && card) {
+      const style = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+        const cardTop = card.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+        node.style.paddingBottom = '72px';
+        node.scrollTop = Math.max(0, cardTop - 8);
+        break;
+      }
+      node = node.parentElement;
+    }
+  });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(outDir, '08-light-calc.png') });
+
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert(
+    (await styleOf(cell(today, 'weight').getByText('152.6'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式表格体重文字应为黑色',
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '06-light-home.png') });
+
+  await cell(today, 'weight').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'visible' });
+  assert(
+    (await styleOf(page.getByTestId('weight-input'), 'background-color')) === 'rgb(247, 249, 248)',
+    '浅色模式体重输入框应使用浅色底色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('weight-input'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式体重输入框文字应为黑色',
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '07-light-weight-modal.png') });
+  await page.getByTestId('weight-cancel').click();
+  await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(250);
+  assert(
+    (await styleOf(appRoot, 'background-color')) === 'rgb(13, 19, 16)',
+    '切回深色模式后页面背景应恢复深色',
+  );
+  console.log('✓ 深浅模式跟随系统切换正常：浅色白底黑字、深色保持原主题');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');
