@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { LatestWeight } from './src/components/BmiCalculator';
+import type { LatestWeight } from './src/bmi';
 import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
 import { RecordTable } from './src/components/RecordTable';

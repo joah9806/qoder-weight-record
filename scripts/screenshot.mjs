@@ -298,9 +298,10 @@ try {
   await page.getByTestId('bmi-calculate').click();
   await page.getByText('请输入 0.1 - 999.9 斤之间的体重，可保留一位小数').waitFor();
   assert((await page.getByTestId('bmi-result').count()) === 0, '体重无效时不应展示结果');
+  const manualWeightHelper = (await page.getByTestId('bmi-weight-helper').textContent()) ?? '';
   assert(
-    ((await page.getByTestId('bmi-weight-helper').textContent()) ?? '').includes('已手动修改'),
-    '手动修改体重后应更新提示',
+    manualWeightHelper.includes('已手动修改') && manualWeightHelper.includes('自动同步'),
+    '手动修改体重后应提示主页更新体重后会自动同步',
   );
 
   // 重新载入以拍摄自动带入最新体重的计算页截图
@@ -308,6 +309,15 @@ try {
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="bmi-height-input"]')?.value === '175',
+    undefined,
+    { timeout: 5000 },
+  );
+  assert(
+    (await page.getByTestId('bmi-height-input').inputValue()) === '175',
+    '刷新后应恢复上次输入的身高 175',
+  );
   await page.getByTestId('bmi-height-input').fill('180');
   await page.getByTestId('bmi-calculate').click();
   await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
@@ -580,6 +590,117 @@ try {
     '切回深色模式后页面背景应恢复深色',
   );
   console.log('✓ 深浅模式跟随系统切换正常：浅色白底黑字、深色保持原主题');
+
+  // 11. 跨天场景：身高自动保存，手动体重在次日主页录入后自动获取新值
+  const clockContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+    timezoneId: 'Asia/Shanghai',
+  });
+  const dayOne = '2026-12-29';
+  const dayTwo = '2026-12-30';
+  await clockContext.addInitScript(
+    ({ key, records }) => {
+      if (window.localStorage.getItem(key) === null) {
+        window.localStorage.setItem(key, JSON.stringify(records));
+      }
+    },
+    { key: 'qoder:records:v1', records: { [dayOne]: { weight: 152.6 } } },
+  );
+  const clockPage = await clockContext.newPage();
+  clockPage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`clock console: ${msg.text()}`);
+  });
+  clockPage.on('pageerror', (err) => errors.push(`clock pageerror: ${err.message}`));
+  await clockPage.clock.install({ time: new Date('2026-12-29T23:50:00+08:00') });
+  await clockPage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  const clockCell = (dateKey, field) => clockPage.getByTestId(`cell-${dateKey}-${field}`);
+  const clockHomeTab = clockPage.getByTestId('tab-home');
+  const clockCalcTab = clockPage.getByTestId('tab-calc');
+  await clockCell(dayOne, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  assert(
+    (await clockCell(dayOne, 'weight').textContent()) === '152.6',
+    '跨天场景初始今日体重应为 152.6',
+  );
+
+  await clockCalcTab.click();
+  await clockPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  assert(
+    (await clockPage.getByTestId('bmi-height-input').inputValue()) === '',
+    '全新设备的身高初始应为空',
+  );
+  await clockPage.getByTestId('bmi-height-input').fill('168.5');
+  assert(
+    (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '152.6',
+    'BMI 体重应自动带入今日体重 152.6',
+  );
+  await clockPage.getByTestId('bmi-weight-input').fill('140');
+  assert(
+    ((await clockPage.getByTestId('bmi-weight-helper').textContent()) ?? '').includes('已手动修改'),
+    '手动输入 BMI 体重后应提示已手动修改',
+  );
+  await clockPage.getByTestId('bmi-calculate').click();
+  await clockPage.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert(
+    (await clockPage.getByTestId('bmi-value').textContent()) === '24.7',
+    '168.5cm/140斤应为 BMI 24.7',
+  );
+
+  // 跨过零点进入第二天：尚未在主页录入新体重时，手动体重暂时保留
+  await clockPage.clock.fastForward(11 * 60 * 1000);
+  await clockPage.waitForTimeout(200);
+  assert(
+    (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '140',
+    '跨天后主页尚未录入新体重时应保留原手动体重',
+  );
+
+  await clockHomeTab.click();
+  await clockCell(dayTwo, 'weight').waitFor({ state: 'visible' });
+  assert(
+    (await clockCell(dayTwo, 'weight').textContent()) === '',
+    '跨天后应自动出现第二天的空白体重行',
+  );
+  await clockCell(dayTwo, 'weight').click();
+  await clockPage.getByTestId('weight-input').waitFor({ state: 'visible' });
+  await clockPage.getByTestId('weight-input').fill('151.2');
+  await clockPage.getByTestId('weight-save').click();
+  await clockPage.getByTestId('weight-input').waitFor({ state: 'hidden' });
+  assert(
+    (await clockCell(dayTwo, 'weight').textContent()) === '151.2',
+    '第二天主页体重应保存为 151.2',
+  );
+
+  await clockCalcTab.click();
+  await clockPage.getByTestId('bmi-weight-input').waitFor({ state: 'visible' });
+  assert(
+    (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '151.2',
+    '第二天主页录入新体重后 BMI 体重应自动更新为 151.2',
+  );
+  const autoWeightHelper = (await clockPage.getByTestId('bmi-weight-helper').textContent()) ?? '';
+  assert(
+    autoWeightHelper.includes('已带入') &&
+      autoWeightHelper.includes('12-30') &&
+      autoWeightHelper.includes('151.2'),
+    '自动同步后应提示已带入第二天最新体重',
+  );
+  assert(
+    (await clockPage.getByTestId('bmi-result').count()) === 0,
+    '自动同步新体重后应清除旧 BMI 结果',
+  );
+  assert(
+    (await clockPage.getByTestId('bmi-height-input').inputValue()) === '168.5',
+    '跨天与自动同步后应保留已输入的身高 168.5',
+  );
+  await clockPage.getByTestId('bmi-calculate').click();
+  await clockPage.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert(
+    (await clockPage.getByTestId('bmi-value').textContent()) === '26.6',
+    '168.5cm/151.2斤应为 BMI 26.6',
+  );
+  await clockContext.close();
+  console.log('✓ 身高持久化与次日主页录入后手动体重自动同步正常');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');

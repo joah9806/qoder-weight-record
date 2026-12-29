@@ -1,6 +1,13 @@
-// BMI 单元测试：校验身高解析、斤→kg 换算、BMI 计算及中国成人分类边界。
+// BMI 单元测试：校验身高解析、斤→kg 换算、BMI 计算、中国成人分类边界与体重自动带入规则。
 import { describe, expect, it } from 'vitest';
-import { calculateBmi, classifyBmi, formatBmi, parseHeightInput } from './bmi';
+import {
+  calculateBmi,
+  classifyBmi,
+  formatBmi,
+  latestWeightKey,
+  parseHeightInput,
+  resolveWeightInput,
+} from './bmi';
 
 describe('parseHeightInput', () => {
   it('接受 50–250 cm 的整数或一位小数', () => {
@@ -40,5 +47,40 @@ describe('classifyBmi', () => {
     expect(classifyBmi(24)).toBe('overweight');
     expect(classifyBmi(27.99)).toBe('overweight');
     expect(classifyBmi(28)).toBe('obese');
+  });
+});
+
+describe('resolveWeightInput', () => {
+  const latest = { weight: 152.6, dateKey: '2026-12-29' };
+  const draft = { text: '140', baseKey: '2026-12-29:152.6' };
+
+  it('无手动修改时自动带入最新体重', () => {
+    expect(latestWeightKey(undefined)).toBe('');
+    expect(latestWeightKey(latest)).toBe('2026-12-29:152.6');
+    expect(resolveWeightInput(latest, null)).toEqual({ input: '152.6', edited: false });
+    expect(resolveWeightInput(undefined, null)).toEqual({ input: '', edited: false });
+  });
+
+  it('最新体重未变化时保留手动输入', () => {
+    expect(resolveWeightInput(latest, draft)).toEqual({ input: '140', edited: true });
+    expect(resolveWeightInput(undefined, { text: '140', baseKey: '' })).toEqual({
+      input: '140',
+      edited: true,
+    });
+  });
+
+  it('主页录入新日期或更新体重后自动覆盖手动输入', () => {
+    expect(resolveWeightInput({ weight: 151.2, dateKey: '2026-12-30' }, draft)).toEqual({
+      input: '151.2',
+      edited: false,
+    });
+    expect(resolveWeightInput({ weight: 151, dateKey: '2026-12-29' }, draft)).toEqual({
+      input: '151',
+      edited: false,
+    });
+    expect(resolveWeightInput(latest, { text: '140', baseKey: '' })).toEqual({
+      input: '152.6',
+      edited: false,
+    });
   });
 });

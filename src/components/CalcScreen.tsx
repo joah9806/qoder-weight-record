@@ -13,8 +13,9 @@ import {
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
+import type { LatestWeight } from '../bmi';
 import type { RecordsMap } from '../records';
-import { BmiCalculator, type LatestWeight } from './BmiCalculator';
+import { BmiCalculator } from './BmiCalculator';
 import { MacroCalculator } from './MacroCalculator';
 import { WeightTrend } from './WeightTrend';
 

@@ -1,24 +1,24 @@
-// BMI 计算组件：输入身高与体重（斤），展示 BMI 结果与中国成人体型范围；可带入最近体重，不修改打卡记录。
-import { useMemo, useRef, useState } from 'react';
+// BMI 计算组件：输入身高（自动保存上次合法输入）与体重（斤），展示 BMI 结果与中国成人体型范围；可带入最近体重，主页最新体重更新时会覆盖手动输入，不修改打卡记录。
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import {
   BMI_CATEGORY_LABELS,
   BMI_RANGES,
   type BmiCategory,
+  type LatestWeight,
+  type WeightDraft,
   calculateBmi,
   classifyBmi,
   formatBmi,
+  latestWeightKey,
   parseHeightInput,
+  resolveWeightInput,
 } from '../bmi';
 import { formatShortDate, formatWeight, parseWeightInput } from '../records';
+import { loadBmiHeight, saveBmiHeight } from '../storage';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
-
-export type LatestWeight = {
-  weight: number;
-  dateKey: string;
-};
 
 type BmiCalculatorProps = {
   latestWeight?: LatestWeight;
@@ -28,24 +28,48 @@ type BmiCalculatorProps = {
 type BmiResult = {
   bmi: number;
   category: BmiCategory;
+  baseKey: string;
 };
 
 export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [heightInput, setHeightInput] = useState('');
-  const [weightDraft, setWeightDraft] = useState<string | null>(null);
+  const [weightDraft, setWeightDraft] = useState<WeightDraft | null>(null);
   const [result, setResult] = useState<BmiResult | null>(null);
   const [error, setError] = useState('');
   const heightInputRef = useRef<TextInputInstance>(null);
   const weightInputRef = useRef<TextInputInstance>(null);
+  const heightTouchedRef = useRef(false);
+
+  const baseKey = latestWeightKey(latestWeight);
+  const { input: weightInput, edited: weightEdited } = resolveWeightInput(latestWeight, weightDraft);
+  const visibleResult = result && result.baseKey === baseKey ? result : null;
+  const previousBaseKeyRef = useRef(baseKey);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadBmiHeight().then((stored) => {
+      if (cancelled || heightTouchedRef.current || !stored) return;
+      setHeightInput(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 主页最新体重发生变化（如跨天录入新体重）时，丢弃手动修改与旧计算结果
+  useEffect(() => {
+    if (previousBaseKeyRef.current === baseKey) return;
+    previousBaseKeyRef.current = baseKey;
+    setWeightDraft(null);
+    setResult(null);
+    setError('');
+  }, [baseKey]);
 
   const notifyFocus = (input: TextInputInstance | null) => {
     if (input) onInputFocus?.(input);
   };
-
-  const weightEdited = weightDraft !== null;
-  const weightInput = weightDraft ?? (latestWeight ? formatWeight(latestWeight.weight) : '');
 
   const clearFeedback = () => {
     setResult(null);
@@ -53,12 +77,14 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
   };
 
   const handleHeightChange = (value: string) => {
+    heightTouchedRef.current = true;
     setHeightInput(value);
     clearFeedback();
+    void saveBmiHeight(value);
   };
 
   const handleWeightChange = (value: string) => {
-    setWeightDraft(value);
+    setWeightDraft({ text: value, baseKey });
     clearFeedback();
   };
 
@@ -77,13 +103,13 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
     }
     const bmi = calculateBmi(height, weight);
     setError('');
-    setResult({ bmi, category: classifyBmi(bmi) });
+    setResult({ bmi, category: classifyBmi(bmi), baseKey });
     Keyboard.dismiss();
   };
 
   let weightHelper = '暂无历史体重，可手动输入';
   if (weightEdited) {
-    weightHelper = '已手动修改，不会自动替换';
+    weightHelper = '已手动修改，主页更新体重后会自动同步';
   } else if (latestWeight) {
     weightHelper = `已带入 ${formatShortDate(latestWeight.dateKey)} 的最新体重 ${formatWeight(latestWeight.weight)} 斤`;
   }
@@ -94,7 +120,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
     overweight: colors.warning,
     obese: colors.danger,
   };
-  const categoryColor = result ? categoryColors[result.category] : colors.textPrimary;
+  const categoryColor = visibleResult ? categoryColors[visibleResult.category] : colors.textPrimary;
 
   return (
     <View style={styles.root}>
@@ -158,7 +184,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
         </Pressable>
       </View>
 
-      {result ? (
+      {visibleResult ? (
         <View
           testID="bmi-result"
           style={styles.card}
@@ -167,12 +193,12 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
           <View style={styles.resultHeader}>
             <Text style={styles.resultCaption}>计算结果</Text>
             <Text testID="bmi-category" style={[styles.resultCategory, { color: categoryColor }]}>
-              {BMI_CATEGORY_LABELS[result.category]}
+              {BMI_CATEGORY_LABELS[visibleResult.category]}
             </Text>
           </View>
           <View style={styles.resultMain}>
             <Text testID="bmi-value" style={styles.resultValue}>
-              {formatBmi(result.bmi)}
+              {formatBmi(visibleResult.bmi)}
             </Text>
             <Text style={styles.resultUnit}>BMI</Text>
           </View>
@@ -180,7 +206,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
 
           <View style={styles.ranges}>
             {BMI_RANGES.map((item) => {
-              const active = item.category === result.category;
+              const active = item.category === visibleResult.category;
               return (
                 <View
                   key={item.category}
