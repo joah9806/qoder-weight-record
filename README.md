@@ -1,6 +1,6 @@
 # Qoder KY — 体重记录表
 
-一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录最近 30 天的**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练；底部提供 **主页 / 计算** 两个栏目，计算栏目内置 BMI 计算与每日营养素摄入计算。支持自动跟随系统深浅外观。无需注册登录，数据仅保存在本机。
+一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录最近 30 天的**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练；底部提供 **主页 / 计算** 两个栏目，计算栏目内置 BMI 计算、每日营养素摄入计算与体重趋势图。支持自动跟随系统深浅外观。无需注册登录，数据仅保存在本机。
 
 ## 功能
 
@@ -14,6 +14,7 @@
 - **BMI 计算**：输入身高（50–250 cm）与体重（0.1–999.9 斤，自动带入最近 30 天内最新一条体重，可手动修改），按中国成人标准计算 BMI 并显示偏瘦 / 正常 / 超重 / 肥胖体型范围；计算不会修改打卡记录。
 - **键盘避让**：键盘弹出时自动隐藏底部栏目栏，并将聚焦的输入框滚动到键盘上方，避免遮挡。
 - **每日营养素计算**：自动读取**今天**的体重（1 斤 = 0.5 kg），按输入的每公斤蛋白质、碳水、脂肪目标克数（0–20 g/kg，最多两位小数，默认示例为蛋白质 0.5、碳水 0.8、脂肪 0.6 g/kg）实时计算今日建议摄入克数；今日未记录体重时提示先到主页记录，保存后自动带入并计算，不修改打卡记录。
+- **体重趋势**：计算栏目提供体重折线图，可切换近 7 天 / 近 30 天 / 近 90 天 / 全部时间范围，展示最新体重、较区间首条变化、平均值、最低与最高值；仅读取已记录的体重数据，不修改打卡记录，无记录时显示空状态提示。
 - **本地持久化**：记录通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
 - **当天高亮**：当天日期以绿色显示。
 - **应用图标**：白底、居中体重秤黑色线条线稿，无填充色。
@@ -27,6 +28,10 @@
 | BMI 计算 | 每日营养素计算 |
 | --- | --- |
 | ![BMI 计算](docs/screenshots/04-bmi-calc.png) | ![每日营养素计算](docs/screenshots/05-macro-calc.png) |
+
+| 体重趋势（深色） | 体重趋势（浅色） |
+| --- | --- |
+| ![体重趋势（深色）](docs/screenshots/09-trend.png) | ![体重趋势（浅色）](docs/screenshots/10-light-trend.png) |
 
 | 打卡示例（浅色） | 体重输入弹窗（浅色） | 每日营养素（浅色） |
 | --- | --- | --- |
@@ -51,7 +56,7 @@ npm run web
 ```bash
 npm run typecheck   # TypeScript 类型检查
 npm run lint        # ESLint 检查
-npm test            # 单元测试（最近日期范围、打卡切换、体重校验、BMI、每日营养素与深浅主题等）
+npm test            # 单元测试（最近日期范围、打卡切换、体重校验、BMI、每日营养素、体重趋势与深浅主题等）
 npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web
 ```
 
@@ -59,26 +64,27 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.8.1-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.8.1-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.9.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.9.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.8.1`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.9.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
-Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · expo-system-ui · Vitest · Playwright（Edge）
+Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · react-native-svg · expo-system-ui · Vitest · Playwright（Edge）
 
 ## 目录结构
 
 ```text
 App.tsx                           应用入口：加载记录，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.8.1），系统外观设为自动
+app.json                          应用元信息与版本号（version 0.9.0），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：最近日期范围、打卡切换、体重校验与格式化
 src/bmi.ts                        BMI 领域纯函数：身高解析、BMI 计算与中国成人分类
 src/macros.ts                     营养素领域纯函数：每公斤目标校验与每日蛋白质/碳水/脂肪计算
+src/trend.ts                      体重趋势领域纯函数：时间范围筛选、统计摘要与折线图坐标计算
 src/storage.ts                    本地存储（AsyncStorage JSON），后续可替换为云端实现
 src/theme.ts                      深浅主题颜色令牌与模式解析
 src/useTheme.ts                   跟随系统外观的主题 Hook
@@ -86,11 +92,13 @@ src/components/RecordTable.tsx    打卡表格组件
 src/components/WeightModal.tsx    体重输入弹窗
 src/components/BmiCalculator.tsx  BMI 计算组件
 src/components/MacroCalculator.tsx 每日营养素计算组件
-src/components/CalcScreen.tsx     计算栏目页面：组合 BMI 与每日营养素并统一滚动
+src/components/WeightTrend.tsx    体重趋势折线图组件
+src/components/CalcScreen.tsx     计算栏目页面：组合 BMI、每日营养素与体重趋势并统一滚动
 src/components/BottomTabs.tsx     底部“主页 / 计算”栏目组件
 src/records.test.ts               打卡与体重单元测试
 src/bmi.test.ts                   BMI 单元测试
 src/macros.test.ts                每日营养素单元测试
+src/trend.test.ts                 体重趋势单元测试
 src/theme.test.ts                 深浅主题单元测试
 scripts/screenshot.mjs            浏览器交互检查与截图脚本
 docs/screenshots/                 README 截图

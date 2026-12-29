@@ -1,4 +1,4 @@
-// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、计算栏目（BMI 与每日营养素）与体重弹窗。
+// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、计算栏目（BMI、每日营养素与体重趋势）与体重弹窗。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -123,6 +123,7 @@ export default function App() {
           </View>
           <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
             <CalcScreen
+              records={records}
               latestWeight={latestWeight}
               today={today}
               todayWeight={records[today]?.weight}

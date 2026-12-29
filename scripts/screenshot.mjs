@@ -94,6 +94,28 @@ try {
   // 当天点按修改；历史日期必须长按修改
   const modifyCell = (dateKey, field) =>
     dateKey === today ? cell(dateKey, field).click() : longPress(cell(dateKey, field));
+  const scrollCardToTop = async (testId, bottomPadding = 72) => {
+    await page.evaluate(
+      ({ id, padding }) => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const card = document.querySelector(`[data-testid="${id}"]`);
+        let node = card?.parentElement ?? null;
+        while (node && card) {
+          const style = window.getComputedStyle(node);
+          if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+            const cardTop =
+              card.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+            node.style.paddingBottom = `${padding}px`;
+            node.scrollTop = Math.max(0, cardTop - 8);
+            break;
+          }
+          node = node.parentElement;
+        }
+      },
+      { id: testId, padding: bottomPadding },
+    );
+    await page.waitForTimeout(250);
+  };
 
   // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/计算两栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -139,6 +161,23 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
   console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部栏目正确`);
+
+  // 1.1 计算栏目体重趋势：尚无体重记录时显示空状态
+  await calcTab.click();
+  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
+  await page.getByTestId('trend-empty').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('trend-empty').textContent()) ?? '').includes('暂无体重记录'),
+    '无体重记录时趋势应提示暂无记录',
+  );
+  assert(
+    (await page.getByTestId('trend-range-30d').getAttribute('aria-selected')) === 'true',
+    '体重趋势默认应选择近30天',
+  );
+  assert((await page.getByTestId('trend-chart').count()) === 0, '空数据时不应渲染趋势图');
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  console.log('✓ 计算栏目体重趋势空状态正常');
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
@@ -368,7 +407,98 @@ try {
   );
   console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
 
-  // 9. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
+  // 9. 体重趋势：按时间范围汇总体重并绘制折线图，切换范围不修改记录
+  const historicalWeights = [
+    [keyOfDay(-5), 153.0],
+    [keyOfDay(-8), 153.4],
+    [keyOfDay(-14), 154.2],
+    [keyOfDay(-20), 153.8],
+    [keyOfDay(-27), 154.8],
+    [keyOfDay(-40), 156.0],
+    [keyOfDay(-70), 157.2],
+    [keyOfDay(-100), 158.0],
+  ];
+  await page.evaluate((entries) => {
+    const storageKey = 'qoder:records:v1';
+    const stored = JSON.parse(window.localStorage.getItem(storageKey) ?? '{}');
+    for (const [dateKey, weight] of entries) {
+      stored[dateKey] = { ...(stored[dateKey] ?? {}), weight };
+    }
+    window.localStorage.setItem(storageKey, JSON.stringify(stored));
+  }, historicalWeights);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
+  await page.getByTestId('tab-calc').click();
+  const trendCard = page.getByTestId('trend-card');
+  await trendCard.waitFor({ state: 'visible' });
+  const trendText = async (testId) => (await page.getByTestId(testId).textContent()) ?? '';
+  const trendRange = page.getByTestId('trend-range-30d');
+
+  assert((await trendRange.getAttribute('aria-selected')) === 'true', '体重趋势默认应选择近30天');
+  assert((await trendText('trend-latest')).includes('152.6 斤'), '趋势最新体重应为 152.6 斤');
+  assert((await trendText('trend-change')).includes('-2.2 斤'), '近30天区间变化应为 -2.2 斤');
+  assert((await trendText('trend-average')).includes('153.4 斤'), '近30天平均值应为 153.4 斤');
+  assert((await trendText('trend-min')).includes('152.1 斤'), '近30天最低值应为 152.1 斤');
+  assert((await trendText('trend-max')).includes('154.8 斤'), '近30天最高值应为 154.8 斤');
+  const summary30 = await trendText('trend-range-summary');
+  assert(
+    summary30.includes('近30天') && summary30.includes('共 7 条记录'),
+    '近30天应汇总 7 条体重记录',
+  );
+  await page.waitForTimeout(300);
+  assert(
+    (await page.locator('[data-testid="trend-chart"] svg').count()) === 1 &&
+      (await page.locator('[data-testid="trend-chart"] path').count()) >= 1,
+    '有体重数据时应绘制趋势折线图',
+  );
+
+  await page.getByTestId('trend-range-7d').click();
+  assert(
+    (await page.getByTestId('trend-range-7d').getAttribute('aria-selected')) === 'true',
+    '应选中近7天',
+  );
+  const summary7 = await trendText('trend-range-summary');
+  assert(
+    summary7.includes('近7天') && summary7.includes('共 3 条记录'),
+    '近7天应汇总 3 条体重记录',
+  );
+  assert((await trendText('trend-change')).includes('-0.4 斤'), '近7天区间变化应为 -0.4 斤');
+  assert((await trendText('trend-average')).includes('152.6 斤'), '近7天平均值应为 152.6 斤');
+
+  await page.getByTestId('trend-range-90d').click();
+  const summary90 = await trendText('trend-range-summary');
+  assert(
+    summary90.includes('近90天') && summary90.includes('共 9 条记录'),
+    '近90天应汇总 9 条体重记录',
+  );
+  assert((await trendText('trend-change')).includes('-4.6 斤'), '近90天区间变化应为 -4.6 斤');
+  assert((await trendText('trend-average')).includes('154.1 斤'), '近90天平均值应为 154.1 斤');
+
+  await page.getByTestId('trend-range-all').click();
+  const summaryAll = await trendText('trend-range-summary');
+  assert(
+    summaryAll.includes('全部') && summaryAll.includes('共 10 条记录'),
+    '全部范围应汇总 10 条体重记录',
+  );
+  assert((await trendText('trend-change')).includes('-5.4 斤'), '全部范围区间变化应为 -5.4 斤');
+  assert((await trendText('trend-average')).includes('154.5 斤'), '全部范围平均值应为 154.5 斤');
+
+  await trendRange.click();
+  await scrollCardToTop('trend-card', 320);
+  await page.screenshot({ path: path.join(outDir, '09-trend.png') });
+
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'weight')) === '152.6', '切换趋势时间范围不应修改今日体重');
+  assert(
+    (await cellText(keyOfDay(-27), 'weight')) === '154.8',
+    '切换趋势时间范围不应修改历史体重',
+  );
+  await page.getByTestId('tab-calc').click();
+  await trendCard.waitFor({ state: 'visible' });
+  console.log('✓ 体重趋势统计、范围切换与折线图正常，且不修改打卡记录');
+
+  // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForTimeout(250);
   assert(
@@ -387,6 +517,18 @@ try {
     (await styleOf(page.getByTestId('macro-carbs-input'), 'color')) === 'rgb(15, 23, 19)',
     '浅色模式输入文字应为黑色',
   );
+  assert(
+    (await styleOf(page.getByTestId('trend-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式体重趋势卡片背景应为白色',
+  );
+  assert(
+    (await styleOf(page.getByText('体重趋势', { exact: true }), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式体重趋势标题应为黑色',
+  );
+
+  // 浅色体重趋势截图
+  await scrollCardToTop('trend-card', 320);
+  await page.screenshot({ path: path.join(outDir, '10-light-trend.png') });
 
   // 浅色每日营养素截图
   await page.evaluate(() => {

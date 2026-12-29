@@ -1,4 +1,4 @@
-// 计算栏目页面：统一滚动承载 BMI 计算与每日营养素计算，并在键盘弹出时将聚焦输入框滚入可见区域；不读写存储，也不修改打卡记录。
+// 计算栏目页面：统一滚动承载 BMI 计算、每日营养素与体重趋势，并在键盘弹出时将聚焦输入框滚入可见区域；不读写存储，也不修改打卡记录。
 import { useCallback, useEffect, useRef } from 'react';
 import {
   Keyboard,
@@ -13,16 +13,19 @@ import {
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
+import type { RecordsMap } from '../records';
 import { BmiCalculator, type LatestWeight } from './BmiCalculator';
 import { MacroCalculator } from './MacroCalculator';
+import { WeightTrend } from './WeightTrend';
 
 type CalcScreenProps = {
+  records: RecordsMap;
   latestWeight?: LatestWeight;
   today: string;
   todayWeight?: number;
 };
 
-export function CalcScreen({ latestWeight, today, todayWeight }: CalcScreenProps) {
+export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcScreenProps) {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const contentRef = useRef<ViewInstance>(null);
   const focusedInputRef = useRef<TextInputInstance | null>(null);
@@ -98,6 +101,7 @@ export function CalcScreen({ latestWeight, today, todayWeight }: CalcScreenProps
       <View ref={contentRef} style={styles.content}>
         <BmiCalculator latestWeight={latestWeight} onInputFocus={handleInputFocus} />
         <MacroCalculator today={today} todayWeight={todayWeight} onInputFocus={handleInputFocus} />
+        <WeightTrend records={records} today={today} />
       </View>
     </ScrollView>
   );
