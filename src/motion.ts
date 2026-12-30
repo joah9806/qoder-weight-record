@@ -23,7 +23,6 @@ export const MOTION = {
   checkIn: 160,
   checkOut: 110,
   chartFade: 140,
-  indicator: 180,
   errorIn: 140,
 } as const;
 

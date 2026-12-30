@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **底部栏目**：底部固定“主页 / 计算”两个栏目，选中项下方以绿色滑动短指示条标识，可随时切换。
+- **底部栏目**：底部固定“主页 / 计算”两个带线稿图标的栏目（打卡本与身体秤），选中项以绿色图标和文字标识，可随时切换。
 - **深浅模式**：自动跟随系统外观，深色模式保持原有深色主题，浅色模式为白底黑字的简洁亮色主题；系统切换深浅外观时界面实时更新。
 - **交互与动效**：按钮按压有轻微缩放反馈，历史单元格长按时显示绿色进度线，输入框聚焦与校验错误边框平滑过渡，体重弹窗与日期范围面板分层入场并快速退出，勾选、计算结果与趋势图切换带克制过渡；系统开启“减弱动态效果”时移除位移与缩放，仅保留必要的透明度变化。
 - **整页表格**：主页主体是一张整页表格，无标题，表格下方仅保留日期范围入口。
@@ -69,10 +69,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.14.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.14.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.15.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.15.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.14.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.15.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -83,7 +83,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                           应用入口：加载记录与日期范围，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.14.0），系统外观设为自动
+app.json                          应用元信息与版本号（version 0.15.0），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     默认最近显示天数与 BMI 回看窗口配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：打卡切换、体重校验与格式化
@@ -104,6 +104,7 @@ src/components/MacroCalculator.tsx 每日营养素计算组件
 src/components/WeightTrend.tsx    体重趋势折线图组件
 src/components/CalcScreen.tsx     计算栏目页面：组合体重趋势、每日营养素与 BMI 计算并统一滚动
 src/components/BottomTabs.tsx     底部“主页 / 计算”栏目组件
+src/components/TabIcon.tsx        底部栏目线稿图标：打卡本与身体秤
 src/records.test.ts               打卡与体重单元测试
 src/dateRange.test.ts             日期范围单元测试
 src/bmi.test.ts                   BMI 单元测试

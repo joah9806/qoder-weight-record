@@ -165,6 +165,12 @@ try {
   assert(((await homeTab.textContent()) ?? '').includes('主页'), '第一栏应为“主页”');
   assert(((await calcTab.textContent()) ?? '').includes('计算'), '第二栏应为“计算”');
   assert((await homeTab.getAttribute('aria-selected')) === 'true', '默认应选中主页栏目');
+  assert((await page.getByTestId('tab-indicator').count()) === 0, '栏目上方不应显示选中横杆');
+  assert(
+    (await page.getByTestId('tab-icon-home').isVisible()) &&
+      (await page.getByTestId('tab-icon-calc').isVisible()),
+    '主页和计算栏目应显示图标',
+  );
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
   const tabBox = await homeTab.boundingBox();
