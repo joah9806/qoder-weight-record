@@ -703,6 +703,231 @@ try {
   await trendCard.waitFor({ state: 'visible' });
   console.log('✓ 体重趋势统计、范围切换与折线图正常，且不修改打卡记录');
 
+  // 9.5 主页底部日期范围：快捷范围、最近天数、自定义起止日期与全部记录，并持久化上次选择
+  const rangeTrigger = page.getByTestId('home-range-trigger');
+  const rangeValue = page.getByTestId('home-range-value');
+  const rangeSheet = page.getByTestId('range-sheet');
+  const waitForStoredRange = async (expected) => {
+    await page.waitForFunction(
+      (value) => window.localStorage.getItem('qoder:home-range:v1') === value,
+      JSON.stringify(expected),
+      { timeout: 3000 },
+    );
+  };
+  const waitForRangeValue = async (expected) => {
+    await page.waitForFunction(
+      (text) => document.querySelector('[data-testid="home-range-value"]')?.textContent === text,
+      expected,
+      { timeout: 3000 },
+    );
+  };
+  const openRangeSheet = async () => {
+    await rangeTrigger.click();
+    await rangeSheet.waitFor({ state: 'visible' });
+    await page.waitForTimeout(320);
+  };
+  const closeRangeSheet = async () => {
+    await rangeSheet.waitFor({ state: 'hidden' });
+  };
+  const goToCalendarMonth = async (targetDateKey) => {
+    const targetYear = Number(targetDateKey.slice(0, 4));
+    const targetMonth = Number(targetDateKey.slice(5, 7));
+    for (let attempt = 0; attempt < 36; attempt += 1) {
+      const title = (await page.getByTestId('range-calendar-title').textContent()) ?? '';
+      const match = title.match(/^(\d{4})年(\d{1,2})月$/);
+      assert(match !== null, `日历标题应可解析，实际为 ${title}`);
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      if (year === targetYear && month === targetMonth) return;
+      const current = year * 12 + (month - 1);
+      const target = targetYear * 12 + (targetMonth - 1);
+      await page.getByTestId(current < target ? 'range-calendar-next' : 'range-calendar-prev').click();
+      await page.waitForTimeout(60);
+    }
+    throw new Error('断言失败: 日历未能切换到目标月份');
+  };
+  const summaryOfCustomRange = (startDate, endDate) => {
+    if (startDate === endDate) return endDate.slice(5);
+    if (startDate.slice(0, 4) === endDate.slice(0, 4)) {
+      return `${startDate.slice(5)} 至 ${endDate.slice(5)}`;
+    }
+    return `${startDate} 至 ${endDate}`;
+  };
+
+  await page.getByTestId('tab-home').click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  await rangeTrigger.waitFor({ state: 'visible' });
+  assert((await rangeValue.textContent()) === '近30天', '主页默认日期范围应为近30天');
+  const rangeBarBox = await rangeTrigger.boundingBox();
+  const bottomTabsBox = await page.getByTestId('tab-home').boundingBox();
+  assert(
+    rangeBarBox !== null &&
+      bottomTabsBox !== null &&
+      rangeBarBox.y > todayBox.y &&
+      rangeBarBox.y + rangeBarBox.height <= bottomTabsBox.y + 1,
+    '日期范围入口应位于主页底部、栏目的上方',
+  );
+
+  // 取消不应用
+  await openRangeSheet();
+  await page.screenshot({ path: path.join(outDir, '11-home-range.png') });
+  assert(
+    (await page.getByTestId('range-preset-30').getAttribute('aria-selected')) === 'true',
+    '首次打开日期范围面板应选中近30天',
+  );
+  assert(
+    (await page.getByTestId('range-days-input').inputValue()) === '30',
+    '天数输入应显示当前 30 天',
+  );
+  assert(
+    ((await page.getByTestId('range-start-field').textContent()) ?? '').includes(keyOfDay(-29)) &&
+      ((await page.getByTestId('range-end-field').textContent()) ?? '').includes(today),
+    '自定义日期默认应带入最近 30 天的起止日期',
+  );
+  await page.getByTestId('range-preset-7').click();
+  assert(
+    (await page.getByTestId('range-preset-7').getAttribute('aria-selected')) === 'true',
+    '点击快捷范围后应选中近7天',
+  );
+  await page.getByTestId('range-cancel').click();
+  await closeRangeSheet();
+  assert((await rangeValue.textContent()) === '近30天', '取消日期范围选择不应改变当前范围');
+
+  // 快捷范围近7天
+  await openRangeSheet();
+  await page.getByTestId('range-preset-7').click();
+  await page.getByTestId('range-apply').click();
+  await closeRangeSheet();
+  await waitForRangeValue('近7天');
+  await waitForStoredRange({ mode: 'recent', days: 7 });
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cell(keyOfDay(-6), 'weight').count()) === 1, '近7天应显示到 6 天前');
+  assert((await cell(keyOfDay(-7), 'weight').count()) === 0, '近7天不应显示 7 天前');
+  console.log('✓ 快捷日期范围近7天上限生效，取消不修改');
+
+  // 调整显示天数：非法输入提示与聚焦、步进调整、持久化
+  await openRangeSheet();
+  await page.getByTestId('range-days-input').fill('0');
+  await page.getByTestId('range-error').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('range-error').textContent()) ?? '').includes('1 - 365'),
+    '非法天数应显示 1 - 365 校验提示',
+  );
+  await page.getByTestId('range-apply').click();
+  assert(await rangeSheet.isVisible(), '天数非法时点击应用不应关闭面板');
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('data-testid') === 'range-days-input',
+    undefined,
+    { timeout: 1500 },
+  );
+  await page.getByTestId('range-days-input').fill('10');
+  assert((await page.getByTestId('range-error').count()) === 0, '合法天数不应显示错误提示');
+  await page.getByTestId('range-days-plus').click();
+  assert((await page.getByTestId('range-days-input').inputValue()) === '11', '步进加一天应为 11');
+  await page.getByTestId('range-days-minus').click();
+  assert((await page.getByTestId('range-days-input').inputValue()) === '10', '步进减一天应为 10');
+  await page.getByTestId('range-apply').click();
+  await closeRangeSheet();
+  await waitForRangeValue('近10天');
+  await waitForStoredRange({ mode: 'recent', days: 10 });
+  await cell(keyOfDay(-9), 'weight').waitFor({ state: 'visible' });
+  assert((await cell(keyOfDay(-10), 'weight').count()) === 0, '近10天不应显示 10 天前');
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  await waitForRangeValue('近10天');
+  assert((await cell(keyOfDay(-9), 'weight').count()) === 1, '刷新后近10天范围应保留');
+  assert((await cell(keyOfDay(-10), 'weight').count()) === 0, '刷新后近10天上限应保留');
+  console.log('✓ 最近天数调整、非法输入提示与刷新后持久化正常');
+
+  // 自定义起止日期：通过日历选择，且不影响 BMI 最近 30 天最新体重基准
+  const customStart = keyOfDay(-5);
+  const customEnd = keyOfDay(-2);
+  const expectedCustomSummary = summaryOfCustomRange(customStart, customEnd);
+  await openRangeSheet();
+  await page.getByTestId('range-start-field').click();
+  await page.getByTestId('range-calendar-title').waitFor({ state: 'visible' });
+  await goToCalendarMonth(customStart);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '12-range-calendar.png') });
+  await page.getByTestId(`range-calendar-day-${customStart}`).click();
+  assert(
+    ((await page.getByTestId('range-start-field').textContent()) ?? '').includes(customStart),
+    '选择开始日期后应更新开始日期字段',
+  );
+  await page.getByTestId('range-end-field').click();
+  await goToCalendarMonth(customEnd);
+  await page.getByTestId(`range-calendar-day-${customEnd}`).click();
+  assert(
+    ((await page.getByTestId('range-start-field').textContent()) ?? '').includes(customStart) &&
+      ((await page.getByTestId('range-end-field').textContent()) ?? '').includes(customEnd),
+    '自定义起止日期字段应显示所选日期',
+  );
+  await page.getByTestId('range-apply').click();
+  await closeRangeSheet();
+  await waitForRangeValue(expectedCustomSummary);
+  await waitForStoredRange({ mode: 'custom', startDate: customStart, endDate: customEnd });
+  await cell(customEnd, 'weight').waitFor({ state: 'visible' });
+  assert((await cell(customStart, 'weight').count()) === 1, '自定义范围应包含开始日期');
+  assert((await cell(today, 'weight').count()) === 0, '自定义历史范围不应显示范围外的今天');
+  assert((await cell(keyOfDay(-1), 'weight').count()) === 0, '自定义范围不应显示结束日期之后的行');
+
+  await calcTab.click();
+  await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await scrollCardToTop('bmi-card', 420);
+  assert(
+    (await page.getByTestId('bmi-weight-input').inputValue()) === '152.6',
+    '主页切换为不含今天的自定义范围后，BMI 仍应带入最近 30 天最新体重 152.6',
+  );
+  await page.getByTestId('tab-home').click();
+  await cell(customEnd, 'weight').waitFor({ state: 'visible' });
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(customEnd, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  await waitForRangeValue(expectedCustomSummary);
+  assert((await cell(customStart, 'weight').count()) === 1, '刷新后自定义范围应保留');
+  assert((await cell(today, 'weight').count()) === 0, '刷新后自定义范围外日期仍不显示');
+  console.log('✓ 自定义起止日期通过日历选择、刷新后保留，BMI 最新体重基准不受主页范围影响');
+
+  // 全部记录：覆盖最早一条历史体重，支持滚动查看后恢复默认 30 天
+  await openRangeSheet();
+  await page.getByTestId('range-preset-all').click();
+  await page.getByTestId('range-apply').click();
+  await closeRangeSheet();
+  await waitForRangeValue('全部记录');
+  await waitForStoredRange({ mode: 'all' });
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  const earliestHistoricalDate = keyOfDay(-100);
+  await page.evaluate((dateKey) => {
+    const anchorCell = document.querySelector(`[data-testid="cell-${dateKey}-weight"]`);
+    let node = anchorCell?.parentElement ?? null;
+    while (node) {
+      const style = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+        node.scrollTop = node.scrollHeight;
+        node.dispatchEvent(new Event('scroll', { bubbles: true }));
+        break;
+      }
+      node = node.parentElement;
+    }
+  }, today);
+  await cell(earliestHistoricalDate, 'weight').waitFor({ state: 'visible', timeout: 3000 });
+  assert(
+    (await cell(earliestHistoricalDate, 'weight').textContent()) === '158.0',
+    '全部范围应包含最早一条历史体重记录 158.0',
+  );
+  await openRangeSheet();
+  await page.getByTestId('range-preset-30').click();
+  await page.getByTestId('range-apply').click();
+  await closeRangeSheet();
+  await waitForRangeValue('近30天');
+  await waitForStoredRange({ mode: 'recent', days: 30 });
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cell(earliestHistoricalDate, 'weight').count()) === 0, '恢复近30天后不应显示 100 天前');
+  console.log('✓ 全部记录覆盖最早历史数据，并可恢复默认近30天');
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
+
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForTimeout(250);
@@ -762,6 +987,22 @@ try {
   );
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '06-light-home.png') });
+
+  // 浅色日期范围面板截图与主题校验
+  await page.getByTestId('home-range-trigger').click();
+  await page.getByTestId('range-sheet').waitFor({ state: 'visible' });
+  await page.waitForTimeout(320);
+  assert(
+    (await styleOf(page.getByTestId('range-sheet'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式日期范围面板应为白色背景',
+  );
+  assert(
+    (await styleOf(page.getByTestId('range-days-input'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式天数输入文字应为黑色',
+  );
+  await page.screenshot({ path: path.join(outDir, '13-light-home-range.png') });
+  await page.getByTestId('range-cancel').click();
+  await page.getByTestId('range-sheet').waitFor({ state: 'hidden' });
 
   await cell(today, 'weight').click();
   await page.getByTestId('weight-input').waitFor({ state: 'visible' });

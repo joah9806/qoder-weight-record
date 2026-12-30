@@ -374,6 +374,7 @@ export function RecordTable({
           ))}
         </View>
         <FlatList
+          key={`${dateKeys[0] ?? ''}|${dateKeys[dateKeys.length - 1] ?? ''}|${dateKeys.length}`}
           data={dateKeys}
           extraData={reduceMotion}
           keyExtractor={(item) => item}

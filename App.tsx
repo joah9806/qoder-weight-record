@@ -1,4 +1,4 @@
-// 应用入口模块：加载本地记录，维护“今天”滚动更新，组合主页打卡表格、计算栏目（体重趋势、每日营养素与 BMI 计算）与体重弹窗。
+// 应用入口模块：加载本地记录与主页日期范围，维护“今天”滚动更新，组合主页打卡表格与日期范围入口、计算栏目（体重趋势、每日营养素与 BMI 计算）与弹窗。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -6,9 +6,16 @@ import { StatusBar } from 'expo-status-bar';
 import type { LatestWeight } from './src/bmi';
 import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
+import { DateRangeBar } from './src/components/DateRangeBar';
+import { DateRangeModal } from './src/components/DateRangeModal';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import { RECENT_DAYS } from './src/config';
+import {
+  DEFAULT_HOME_RANGE,
+  resolveHomeDateKeys,
+  type DateRangeSelection,
+} from './src/dateRange';
 import {
   type CheckField,
   type RecordsMap,
@@ -18,7 +25,7 @@ import {
   todayKey,
   toggleCheck,
 } from './src/records';
-import { loadRecords, saveRecords } from './src/storage';
+import { loadHomeRange, loadRecords, saveHomeRange, saveRecords } from './src/storage';
 import type { ThemeColors } from './src/theme';
 import { useTheme } from './src/useTheme';
 
@@ -29,18 +36,27 @@ export default function App() {
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [today, setToday] = useState(() => todayKey());
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [range, setRange] = useState<DateRangeSelection>(DEFAULT_HOME_RANGE);
+  const [rangeModalVisible, setRangeModalVisible] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const loadedRef = useRef(false);
+  const rangeTouchedRef = useRef(false);
 
-  const dateKeys = useMemo(() => buildRecentDateKeys(today, RECENT_DAYS), [today]);
+  const dateKeys = useMemo(
+    () => resolveHomeDateKeys(range, today, records),
+    [range, today, records],
+  );
+
+  // BMI 自动带入的体重始终回看最近 RECENT_DAYS 天，不随主页显示范围变化
+  const bmiWindowDateKeys = useMemo(() => buildRecentDateKeys(today, RECENT_DAYS), [today]);
 
   const latestWeight = useMemo<LatestWeight | undefined>(() => {
-    for (const dateKey of dateKeys) {
+    for (const dateKey of bmiWindowDateKeys) {
       const weight = records[dateKey]?.weight;
       if (weight !== undefined) return { weight, dateKey };
     }
     return undefined;
-  }, [dateKeys, records]);
+  }, [bmiWindowDateKeys, records]);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +75,17 @@ export default function App() {
       void saveRecords(records);
     }
   }, [records]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadHomeRange().then((stored) => {
+      if (cancelled || rangeTouchedRef.current) return;
+      setRange(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 跨过零点或从后台回到前台时刷新"今天"，表格顶部自动出现新一天的空行
   useEffect(() => {
@@ -103,6 +130,15 @@ export default function App() {
 
   const closeModal = useCallback(() => setEditingDate(null), []);
 
+  const closeRangeModal = useCallback(() => setRangeModalVisible(false), []);
+
+  const applyRange = useCallback((next: DateRangeSelection) => {
+    rangeTouchedRef.current = true;
+    setRange(next);
+    void saveHomeRange(next);
+    setRangeModalVisible(false);
+  }, []);
+
   return (
     <SafeAreaProvider>
       <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
@@ -110,7 +146,7 @@ export default function App() {
         <KeyboardAvoidingView
           style={styles.content}
           behavior="padding"
-          enabled={editingDate === null}
+          enabled={editingDate === null && !rangeModalVisible}
         >
           <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
             <RecordTable
@@ -121,6 +157,7 @@ export default function App() {
               onToggle={handleToggle}
               onEditWeight={setEditingDate}
             />
+            <DateRangeBar selection={range} onPress={() => setRangeModalVisible(true)} />
           </View>
           <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
             <CalcScreen
@@ -132,6 +169,15 @@ export default function App() {
           </View>
           {keyboardVisible ? null : <BottomTabs activeTab={activeTab} onChange={setActiveTab} />}
         </KeyboardAvoidingView>
+        {rangeModalVisible ? (
+          <DateRangeModal
+            selection={range}
+            today={today}
+            records={records}
+            onCancel={closeRangeModal}
+            onApply={applyRange}
+          />
+        ) : null}
         {editingDate !== null ? (
           <WeightModal
             key={editingDate}
