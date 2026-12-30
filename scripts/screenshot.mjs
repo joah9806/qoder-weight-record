@@ -111,8 +111,8 @@ try {
   // 当天点按修改；历史日期必须长按修改
   const modifyCell = (dateKey, field) =>
     dateKey === today ? cell(dateKey, field).click() : longPress(cell(dateKey, field));
-  const scrollCardToTop = async (testId, bottomPadding = 72) => {
-    await page.evaluate(
+  const scrollCardToTopOn = async (targetPage, testId, bottomPadding = 72) => {
+    await targetPage.evaluate(
       ({ id, padding }) => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         const card = document.querySelector(`[data-testid="${id}"]`);
@@ -131,8 +131,10 @@ try {
       },
       { id: testId, padding: bottomPadding },
     );
-    await page.waitForTimeout(250);
+    await targetPage.waitForTimeout(250);
   };
+  const scrollCardToTop = (testId, bottomPadding = 72) =>
+    scrollCardToTopOn(page, testId, bottomPadding);
 
   // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/计算两栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -179,10 +181,21 @@ try {
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
   console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部栏目正确`);
 
-  // 1.1 计算栏目体重趋势：尚无体重记录时显示空状态
+  // 1.1 计算栏目布局与体重趋势：体重趋势在最上方、BMI 在最下方；尚无体重记录时显示空状态
   await calcTab.click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   await page.getByTestId('trend-empty').waitFor({ state: 'visible' });
+  const trendBox = await page.getByTestId('trend-card').boundingBox();
+  const macroBox = await page.getByTestId('macro-card').boundingBox();
+  const bmiBox = await page.getByTestId('bmi-card').boundingBox();
+  assert(
+    trendBox !== null &&
+      macroBox !== null &&
+      bmiBox !== null &&
+      trendBox.y < macroBox.y &&
+      macroBox.y < bmiBox.y,
+    '计算页应自上而下依次为体重趋势、每日营养素、BMI 计算',
+  );
   assert(
     ((await page.getByTestId('trend-empty').textContent()) ?? '').includes('暂无体重记录'),
     '无体重记录时趋势应提示暂无记录',
@@ -194,7 +207,7 @@ try {
   assert((await page.getByTestId('trend-chart').count()) === 0, '空数据时不应渲染趋势图');
   await homeTab.click();
   await cell(today, 'weight').waitFor({ state: 'visible' });
-  console.log('✓ 计算栏目体重趋势空状态正常');
+  console.log('✓ 计算栏目布局顺序正确（体重趋势 → 每日营养素 → BMI），趋势空状态正常');
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
@@ -343,6 +356,7 @@ try {
     '体重输入框下方应提示已带入最新体重',
   );
 
+  await scrollCardToTop('bmi-card', 420);
   const calcBoxBefore = await page.getByTestId('bmi-calculate').boundingBox();
   await page.getByTestId('bmi-calculate').click();
   await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
@@ -394,8 +408,19 @@ try {
     (await page.getByTestId('bmi-height-input').inputValue()) === '175',
     '刷新后应恢复上次输入的身高 175',
   );
+  await scrollCardToTop('bmi-card', 420);
   await page.getByTestId('bmi-height-input').click();
-  await page.waitForTimeout(180);
+  await page.waitForFunction(
+    () => {
+      const frame = document.querySelector('[data-testid="bmi-height-input"]')?.parentElement;
+      return (
+        frame !== null &&
+        window.getComputedStyle(frame).getPropertyValue('border-top-color') === 'rgb(88, 214, 141)'
+      );
+    },
+    undefined,
+    { timeout: 1500 },
+  );
   assert(
     (await styleOf(page.getByTestId('bmi-height-input').locator('..'), 'border-top-color')) ===
       'rgb(88, 214, 141)',
@@ -407,6 +432,7 @@ try {
   assert((await page.getByTestId('bmi-value').textContent()) === '23.5', '180cm/152.6斤应为 BMI 23.5');
   assert((await page.getByTestId('bmi-category').textContent()) === '正常', 'BMI 23.5 应分类为正常');
   await page.waitForTimeout(320);
+  await scrollCardToTop('bmi-card', 420);
   await page.screenshot({ path: path.join(outDir, '04-bmi-calc.png') });
 
   await page.getByTestId('tab-home').click();
@@ -806,6 +832,7 @@ try {
 
   await clockCalcTab.click();
   await clockPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await scrollCardToTopOn(clockPage, 'bmi-card', 420);
   assert(
     (await clockPage.getByTestId('bmi-height-input').inputValue()) === '',
     '全新设备的身高初始应为空',
@@ -853,6 +880,7 @@ try {
 
   await clockCalcTab.click();
   await clockPage.getByTestId('bmi-weight-input').waitFor({ state: 'visible' });
+  await scrollCardToTopOn(clockPage, 'bmi-card', 420);
   assert(
     (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '151.2',
     '第二天主页录入新体重后 BMI 体重应自动更新为 151.2',

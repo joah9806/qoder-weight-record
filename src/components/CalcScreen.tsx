@@ -1,4 +1,4 @@
-// 计算栏目页面：统一滚动承载 BMI 计算、每日营养素与体重趋势，并在键盘弹出时将聚焦输入框滚入可见区域；不读写存储，也不修改打卡记录。
+// 计算栏目页面：统一滚动承载体重趋势、每日营养素与 BMI 计算，并在键盘弹出时将聚焦输入框滚入可见区域；不读写存储，也不修改打卡记录。
 import { useCallback, useEffect, useRef } from 'react';
 import {
   Keyboard,
@@ -100,9 +100,9 @@ export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcSc
       scrollEventThrottle={16}
     >
       <View ref={contentRef} style={styles.content}>
-        <BmiCalculator latestWeight={latestWeight} onInputFocus={handleInputFocus} />
-        <MacroCalculator today={today} todayWeight={todayWeight} onInputFocus={handleInputFocus} />
         <WeightTrend records={records} today={today} />
+        <MacroCalculator today={today} todayWeight={todayWeight} onInputFocus={handleInputFocus} />
+        <BmiCalculator latestWeight={latestWeight} onInputFocus={handleInputFocus} />
       </View>
     </ScrollView>
   );

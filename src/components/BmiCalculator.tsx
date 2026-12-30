@@ -244,7 +244,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
   }
 
   return (
-    <View style={styles.root}>
+    <View testID="bmi-card" style={styles.root}>
       <View style={styles.card}>
         <Text style={styles.title}>BMI 计算</Text>
         <Text style={styles.subtitle}>输入身高与体重，按中国成人标准估算体型范围</Text>
