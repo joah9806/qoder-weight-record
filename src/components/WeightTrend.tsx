@@ -90,9 +90,11 @@ function TrendRangeTab({
       onPressOut={onPressOut}
       style={styles.rangeTab}
     >
-      <Animated.View style={[styles.rangePill, { backgroundColor, transform: [{ scale }] }]}>
-        <Animated.Text style={[styles.rangeText, { color }]}>{option.label}</Animated.Text>
-        <Animated.View style={[styles.rangeMark, { opacity: selection }]} />
+      <Animated.View style={[styles.rangePill, { transform: [{ scale }] }]}>
+        <Animated.View style={[styles.rangePillFill, { backgroundColor }]}>
+          <Animated.Text style={[styles.rangeText, { color }]}>{option.label}</Animated.Text>
+          <Animated.View style={[styles.rangeMark, { opacity: selection }]} />
+        </Animated.View>
       </Animated.View>
     </Pressable>
   );
@@ -318,6 +320,10 @@ function createStyles(colors: ThemeColors) {
     },
     rangePill: {
       height: 40,
+    },
+    // 缩放走原生驱动、背景色走 JS 驱动，分属嵌套视图避免 Android 动画冲突崩溃
+    rangePillFill: {
+      flex: 1,
       borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',

@@ -654,6 +654,24 @@ try {
   assert((await trendText('trend-change')).includes('-5.4 斤'), '全部范围区间变化应为 -5.4 斤');
   assert((await trendText('trend-average')).includes('154.5 斤'), '全部范围平均值应为 154.5 斤');
 
+  // 连续快速切换各时间范围，确认选中态、统计与图表始终同步
+  for (const key of ['7d', '30d', '90d', 'all', '7d', '30d']) {
+    await page.getByTestId(`trend-range-${key}`).click();
+    assert(
+      (await page.getByTestId(`trend-range-${key}`).getAttribute('aria-selected')) === 'true',
+      `连续切换后应选中 ${key}`,
+    );
+    assert(
+      (await page.locator('[data-testid="trend-chart"] svg').count()) === 1,
+      `连续切换 ${key} 后应保持折线图渲染`,
+    );
+  }
+  const summaryAfterRapid = await trendText('trend-range-summary');
+  assert(
+    summaryAfterRapid.includes('近30天') && summaryAfterRapid.includes('共 7 条记录'),
+    '连续切换后近30天应汇总 7 条体重记录',
+  );
+
   await trendRange.click();
   await scrollCardToTop('trend-card', 320);
   await page.screenshot({ path: path.join(outDir, '09-trend.png') });
