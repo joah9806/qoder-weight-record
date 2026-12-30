@@ -1,5 +1,5 @@
-// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量；不修改打卡记录。
-import { useMemo, useRef, useState } from 'react';
+// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量，并自动保存上次合法目标输入；不修改打卡记录。
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
@@ -18,6 +18,7 @@ import {
 } from '../macros';
 import { useFocusBorder, useReduceMotion } from '../motion';
 import { formatShortDate, formatWeight } from '../records';
+import { loadMacroRates, saveMacroRate } from '../storage';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 
@@ -106,11 +107,37 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
   const proteinInputRef = useRef<TextInputInstance>(null);
   const carbsInputRef = useRef<TextInputInstance>(null);
   const fatInputRef = useRef<TextInputInstance>(null);
+  const touchedRef = useRef<Record<MacroKey, boolean>>({
+    protein: false,
+    carbs: false,
+    fat: false,
+  });
   const inputRefs: Record<MacroKey, RefObject<TextInputInstance | null>> = {
     protein: proteinInputRef,
     carbs: carbsInputRef,
     fat: fatInputRef,
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    loadMacroRates().then((stored) => {
+      if (cancelled) return;
+      setRateTexts((prev) => {
+        let next = prev;
+        for (const key of MACRO_KEYS) {
+          const storedValue = stored[key];
+          if (!touchedRef.current[key] && storedValue !== undefined && prev[key] !== storedValue) {
+            if (next === prev) next = { ...prev };
+            next[key] = storedValue;
+          }
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const rates = resolveRates(rateTexts);
   const weightKg = todayWeight === undefined ? undefined : jinToKg(todayWeight);
@@ -118,7 +145,9 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
     weightKg !== undefined && rates !== null ? calculateDailyMacros(weightKg, rates) : null;
 
   const handleRateChange = (key: MacroKey, value: string) => {
+    touchedRef.current[key] = true;
     setRateTexts((prev) => ({ ...prev, [key]: value }));
+    void saveMacroRate(key, value);
   };
 
   return (

@@ -14,9 +14,9 @@
 - **体重记录**：当天点体重格子弹出数字输入框，历史日期需长按体重格子；支持 0.1–999.9 斤、最多输入一位小数，表格统一显示一位小数（如 153.0）；可修改、可清除；弹窗关闭后键盘焦点回到触发它的体重单元格。
 - **BMI 计算**：输入身高（50–250 cm，自动保存上次输入值，重新打开后仍保留；键盘“下一项”可直接跳到体重输入框）与体重（0.1–999.9 斤，自动带入最近 30 天内最新一条体重，可手动修改）；手动修改的体重在主页更新最新体重（如第二天录入新体重）后会自动同步为最新值，并清除旧计算结果；校验失败时聚焦对应输入框并显示错误提示，提示区域预留固定高度不推动按钮；按中国成人标准计算 BMI 并显示偏瘦 / 正常 / 超重 / 肥胖体型范围，计算不会修改打卡记录。
 - **键盘避让**：键盘弹出时自动隐藏底部栏目栏，并将聚焦的输入框滚动到键盘上方，避免遮挡。
-- **每日营养素计算**：自动读取**今天**的体重（1 斤 = 0.5 kg），按输入的每公斤蛋白质、碳水、脂肪目标克数（0–20 g/kg，最多两位小数，默认示例为蛋白质 0.5、碳水 0.8、脂肪 0.6 g/kg）实时计算今日建议摄入克数，结果统一保留一位小数；今日未记录体重时提示先到主页记录，保存后自动带入并计算，不修改打卡记录。
+- **每日营养素计算**：自动读取**今天**的体重（1 斤 = 0.5 kg），按输入的每公斤蛋白质、碳水、脂肪目标克数（0–20 g/kg，最多两位小数，默认示例为蛋白质 0.5、碳水 0.8、脂肪 0.6 g/kg）实时计算今日建议摄入克数，结果统一保留一位小数；三个目标输入会各自自动保存上次合法值，重新打开后仍保留，非法中间输入不覆盖，清空某项后恢复默认值；今日未记录体重时提示先到主页记录，保存后自动带入并计算，不修改打卡记录。
 - **体重趋势**：计算栏目提供体重折线图，可切换近 7 天 / 近 30 天 / 近 90 天 / 全部时间范围，展示最新体重、较区间首日变化、平均值、最低与最高值；当前选中的时间范围以绿色短刻度线标识，仅读取已记录的体重数据，不修改打卡记录，无记录时显示空状态提示。
-- **本地持久化**：记录与计算页身高通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
+- **本地持久化**：记录、计算页身高与每日营养素三个目标值通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
 - **当天标记**：当天日期以绿色显示，日期左侧带绿色短刻度线。
 - **应用图标**：白底、居中体重秤黑色线条线稿，无填充色。
 
@@ -65,10 +65,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.11.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.11.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.12.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.12.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.11.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.12.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -79,14 +79,14 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                           应用入口：加载记录，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.11.0），系统外观设为自动
+app.json                          应用元信息与版本号（version 0.12.0），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：最近日期范围、打卡切换、体重校验与格式化
 src/bmi.ts                        BMI 领域纯函数：身高解析、BMI 计算、中国成人分类与体重自动带入规则
 src/macros.ts                     营养素领域纯函数：每公斤目标校验与每日蛋白质/碳水/脂肪计算
 src/trend.ts                      体重趋势领域纯函数：时间范围筛选、统计摘要与折线图坐标计算
-src/storage.ts                    本地存储（AsyncStorage JSON）：打卡记录与计算页身高，后续可替换为云端实现
+src/storage.ts                    本地存储（AsyncStorage JSON）：打卡记录、计算页身高与营养素目标，后续可替换为云端实现
 src/theme.ts                      深浅主题颜色令牌与模式解析
 src/useTheme.ts                   跟随系统外观的主题 Hook
 src/motion.ts                     动效基础模块：时长与缓动、减弱动效检测、按压缩放与输入聚焦边框
@@ -112,4 +112,4 @@ docs/screenshots/                 README 截图
 
 ## 数据说明
 
-记录以 `{ "YYYY-MM-DD": { weight, breakfast, lunch, dinner, cardio, strength } }` 的 JSON 形式保存在 AsyncStorage 的 `qoder:records:v1` 键下。表格只展示最近 30 天，更早的记录不会删除；日期作为主键，后续接入云端时可直接在此基础上做同步。计算页上次输入的合法身高保存在 `qoder:bmi-height:v1` 键下，输入清空时会删除该键。
+记录以 `{ "YYYY-MM-DD": { weight, breakfast, lunch, dinner, cardio, strength } }` 的 JSON 形式保存在 AsyncStorage 的 `qoder:records:v1` 键下。表格只展示最近 30 天，更早的记录不会删除；日期作为主键，后续接入云端时可直接在此基础上做同步。计算页上次输入的合法身高保存在 `qoder:bmi-height:v1` 键下，输入清空时会删除该键。每日营养素三个目标的上次合法输入以 `{ "protein": "0.8", "carbs": "1.2", "fat": "0.5" }` 的形式保存在 `qoder:macro-rates:v1` 键下，单个字段清空时只移除该字段，重新打开后该字段恢复默认值。

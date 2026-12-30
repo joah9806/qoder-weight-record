@@ -1,10 +1,13 @@
-// 本地存储模块：把打卡记录与计算页身高设置以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
+// 本地存储模块：把打卡记录、计算页身高与营养素目标以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseHeightInput } from './bmi';
+import { MACRO_KEYS, parsePerKgInput, type MacroKey } from './macros';
 import type { RecordsMap } from './records';
 
 const STORAGE_KEY = 'qoder:records:v1';
 const BMI_HEIGHT_KEY = 'qoder:bmi-height:v1';
+const MACRO_RATES_KEY = 'qoder:macro-rates:v1';
+let macroSaveQueue: Promise<void> = Promise.resolve();
 
 function isRecordsMap(value: unknown): value is RecordsMap {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -58,4 +61,48 @@ export async function saveBmiHeight(value: string): Promise<void> {
   } catch (error) {
     console.warn('[Qoder] 保存身高失败', error);
   }
+}
+
+export async function loadMacroRates(): Promise<Partial<Record<MacroKey, string>>> {
+  try {
+    const raw = await AsyncStorage.getItem(MACRO_RATES_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const rates: Partial<Record<MacroKey, string>> = {};
+    for (const key of MACRO_KEYS) {
+      const value = (parsed as Record<string, unknown>)[key];
+      if (typeof value !== 'string') continue;
+      const trimmed = value.trim();
+      if (parsePerKgInput(trimmed) !== null) rates[key] = trimmed;
+    }
+    return rates;
+  } catch {
+    return {};
+  }
+}
+
+// 按字段保存上次合法目标，清空该字段时删除其保存值，非法中间输入不覆盖；写入按顺序串行避免相互覆盖
+export function saveMacroRate(key: MacroKey, value: string): Promise<void> {
+  const task = macroSaveQueue.then(async () => {
+    try {
+      const trimmed = value.trim();
+      if (trimmed !== '' && parsePerKgInput(trimmed) === null) return;
+      const stored = await loadMacroRates();
+      if (trimmed === '') {
+        delete stored[key];
+      } else {
+        stored[key] = trimmed;
+      }
+      if (Object.keys(stored).length === 0) {
+        await AsyncStorage.removeItem(MACRO_RATES_KEY);
+        return;
+      }
+      await AsyncStorage.setItem(MACRO_RATES_KEY, JSON.stringify(stored));
+    } catch (error) {
+      console.warn('[Qoder] 保存营养素目标失败', error);
+    }
+  });
+  macroSaveQueue = task;
+  return task;
 }

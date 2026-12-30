@@ -498,7 +498,84 @@ try {
     ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('38.2'),
     '重新保存今日体重后营养素结果应自动恢复',
   );
+
+  // 营养素目标持久化：三个字段独立保存上次合法输入，非法输入不覆盖，清空后恢复默认
+  await page.getByTestId('macro-protein-input').fill('0.8');
+  await page.getByTestId('macro-carbs-input').fill('1.2');
+  await page.getByTestId('macro-fat-input').fill('0.5');
+  await page.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:macro-rates:v1');
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      return stored.protein === '0.8' && stored.carbs === '1.2' && stored.fat === '0.5';
+    },
+    undefined,
+    { timeout: 3000 },
+  );
+  await page.getByTestId('macro-protein-input').fill('25');
+  await page.getByTestId('macro-fat-input').fill('');
+  await page.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:macro-rates:v1');
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      return stored.protein === '0.8' && stored.carbs === '1.2' && stored.fat === undefined;
+    },
+    undefined,
+    { timeout: 3000 },
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('macro-protein-input').waitFor({ state: 'visible' });
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="macro-protein-input"]')?.value === '0.8' &&
+      document.querySelector('[data-testid="macro-carbs-input"]')?.value === '1.2' &&
+      document.querySelector('[data-testid="macro-fat-input"]')?.value === '0.6',
+    undefined,
+    { timeout: 5000 },
+  );
+  assert(
+    (await page.getByTestId('macro-protein-input').inputValue()) === '0.8',
+    '刷新后应恢复上次输入的蛋白质目标 0.8',
+  );
+  assert(
+    (await page.getByTestId('macro-carbs-input').inputValue()) === '1.2',
+    '刷新后应恢复上次输入的碳水目标 1.2',
+  );
+  assert(
+    (await page.getByTestId('macro-fat-input').inputValue()) === '0.6',
+    '清空脂肪目标后刷新应恢复默认 0.6',
+  );
+  assert(
+    ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('61.0'),
+    '恢复蛋白质 0.8 g/kg 后应按 152.6 斤计算为 61.0 g',
+  );
+  assert(
+    ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('91.6'),
+    '恢复碳水 1.2 g/kg 后应按 152.6 斤计算为 91.6 g',
+  );
+  assert(
+    ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
+    '清空脂肪恢复默认 0.6 g/kg 后应为 45.8 g',
+  );
+  // 还原默认目标，供后续浅色截图展示默认值
+  await page.getByTestId('macro-protein-input').fill('0.5');
+  await page.getByTestId('macro-carbs-input').fill('0.8');
+  await page.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:macro-rates:v1');
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      return stored.protein === '0.5' && stored.carbs === '0.8' && stored.fat === undefined;
+    },
+    undefined,
+    { timeout: 3000 },
+  );
   console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
+  console.log('✓ 营养素三个目标自动保存上次合法输入，非法输入不覆盖，清空恢复默认');
 
   // 9. 体重趋势：按时间范围汇总体重并绘制折线图，切换范围不修改记录
   const historicalWeights = [
