@@ -24,7 +24,7 @@ import {
   usePressScaleValue,
   useReduceMotion,
 } from '../motion';
-import { formatShortDate, formatWeight, parseWeightInput } from '../records';
+import { parseWeightInput } from '../records';
 import { loadBmiHeight, saveBmiHeight } from '../storage';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
@@ -126,7 +126,6 @@ function BmiResultCard({
           );
         })}
       </View>
-      <Text style={styles.disclaimer}>参考中国成人 BMI 标准，仅作日常估算，不替代医学诊断</Text>
     </Animated.View>
   );
 }
@@ -163,7 +162,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
   );
 
   const baseKey = latestWeightKey(latestWeight);
-  const { input: weightInput, edited: weightEdited } = resolveWeightInput(latestWeight, weightDraft);
+  const { input: weightInput } = resolveWeightInput(latestWeight, weightDraft);
   const visibleResult = result && result.baseKey === baseKey ? result : null;
   const previousBaseKeyRef = useRef(baseKey);
 
@@ -236,18 +235,10 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
     Keyboard.dismiss();
   };
 
-  let weightHelper = '暂无历史体重，可手动输入';
-  if (weightEdited) {
-    weightHelper = '已手动修改，主页更新体重后会自动同步';
-  } else if (latestWeight) {
-    weightHelper = `已带入 ${formatShortDate(latestWeight.dateKey)} 的最新体重 ${formatWeight(latestWeight.weight)} 斤`;
-  }
-
   return (
     <View testID="bmi-card" style={styles.root}>
       <View style={styles.card}>
         <Text style={styles.title}>BMI 计算</Text>
-        <Text style={styles.subtitle}>输入身高与体重，按中国成人标准估算体型范围</Text>
 
         <View style={styles.field}>
           <Text style={styles.label}>身高（cm）</Text>
@@ -297,9 +288,6 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
               accessibilityLabel="体重（斤）"
             />
           </Animated.View>
-          <Text testID="bmi-weight-helper" style={styles.helper}>
-            {weightHelper}
-          </Text>
         </View>
 
         <View style={styles.errorSlot}>
@@ -354,12 +342,6 @@ function createStyles(colors: ThemeColors) {
       fontWeight: '600',
       color: colors.textPrimary,
     },
-    subtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
-    },
     field: {
       marginTop: 16,
     },
@@ -389,12 +371,6 @@ function createStyles(colors: ThemeColors) {
       outlineStyle: 'solid',
       outlineWidth: 0,
       outlineColor: 'transparent',
-    },
-    helper: {
-      marginTop: 8,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
     },
     errorSlot: {
       marginTop: 8,
@@ -505,12 +481,6 @@ function createStyles(colors: ThemeColors) {
     rangeValueActive: {
       color: colors.textPrimary,
       fontWeight: '600',
-    },
-    disclaimer: {
-      marginTop: 12,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
     },
   });
 }

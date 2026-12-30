@@ -65,10 +65,10 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.13.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.13.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.13.1-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.13.1-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.13.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.13.1`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -79,7 +79,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                           应用入口：加载记录，维护“今天”滚动更新，组合主页、计算栏目与体重弹窗
 index.ts                          Expo 根组件注册
-app.json                          应用元信息与版本号（version 0.13.0），系统外观设为自动
+app.json                          应用元信息与版本号（version 0.13.1），系统外观设为自动
 assets/                           白底黑线图标与各平台图标资源
 src/config.ts                     表格显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                    领域纯函数：最近日期范围、打卡切换、体重校验与格式化

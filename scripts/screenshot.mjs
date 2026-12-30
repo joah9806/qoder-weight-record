@@ -350,11 +350,6 @@ try {
     (await page.getByTestId('bmi-weight-input').inputValue()) === '152.6',
     '应自动带入最近一条体重 152.6 斤',
   );
-  const prefillHelper = (await page.getByTestId('bmi-weight-helper').textContent()) ?? '';
-  assert(
-    prefillHelper.includes('已带入') && prefillHelper.includes('152.6'),
-    '体重输入框下方应提示已带入最新体重',
-  );
 
   await scrollCardToTop('bmi-card', 420);
   const calcBoxBefore = await page.getByTestId('bmi-calculate').boundingBox();
@@ -388,11 +383,6 @@ try {
   await page.getByTestId('bmi-calculate').click();
   await page.getByText('请输入 0.1 - 999.9 斤之间的体重，可保留一位小数').waitFor();
   assert((await page.getByTestId('bmi-result').count()) === 0, '体重无效时不应展示结果');
-  const manualWeightHelper = (await page.getByTestId('bmi-weight-helper').textContent()) ?? '';
-  assert(
-    manualWeightHelper.includes('已手动修改') && manualWeightHelper.includes('自动同步'),
-    '手动修改体重后应提示主页更新体重后会自动同步',
-  );
 
   // 重新载入以拍摄自动带入最新体重的计算页截图
   await page.reload({ waitUntil: 'networkidle' });
@@ -843,10 +833,6 @@ try {
     'BMI 体重应自动带入今日体重 152.6',
   );
   await clockPage.getByTestId('bmi-weight-input').fill('140');
-  assert(
-    ((await clockPage.getByTestId('bmi-weight-helper').textContent()) ?? '').includes('已手动修改'),
-    '手动输入 BMI 体重后应提示已手动修改',
-  );
   await clockPage.getByTestId('bmi-calculate').click();
   await clockPage.getByTestId('bmi-result').waitFor({ state: 'visible' });
   assert(
@@ -884,13 +870,6 @@ try {
   assert(
     (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '151.2',
     '第二天主页录入新体重后 BMI 体重应自动更新为 151.2',
-  );
-  const autoWeightHelper = (await clockPage.getByTestId('bmi-weight-helper').textContent()) ?? '';
-  assert(
-    autoWeightHelper.includes('已带入') &&
-      autoWeightHelper.includes('12-30') &&
-      autoWeightHelper.includes('151.2'),
-    '自动同步后应提示已带入第二天最新体重',
   );
   assert(
     (await clockPage.getByTestId('bmi-result').count()) === 0,

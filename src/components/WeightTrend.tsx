@@ -154,7 +154,6 @@ export function WeightTrend({ records, today }: WeightTrendProps) {
   return (
     <View testID="trend-card" style={styles.card}>
       <Text style={styles.title}>体重趋势</Text>
-      <Text style={styles.subtitle}>查看不同时间范围内的体重变化（单位：斤）</Text>
 
       <View style={styles.rangeRow} accessibilityRole="tablist">
         {TREND_RANGES.map((option) => (
@@ -282,8 +281,6 @@ export function WeightTrend({ records, today }: WeightTrendProps) {
           </Text>
         </View>
       )}
-
-      <Text style={styles.disclaimer}>趋势仅展示所选时间范围内已记录的体重，不会修改打卡数据</Text>
     </View>
   );
 }
@@ -303,12 +300,6 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 26,
       fontWeight: '600',
       color: colors.textPrimary,
-    },
-    subtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
     },
     rangeRow: {
       marginTop: 16,
@@ -432,12 +423,6 @@ function createStyles(colors: ThemeColors) {
     },
     emptyText: {
       marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
-    },
-    disclaimer: {
-      marginTop: 12,
       fontSize: 12,
       lineHeight: 18,
       color: colors.textMuted,

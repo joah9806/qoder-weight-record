@@ -153,7 +153,6 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
   return (
     <View testID="macro-card" style={styles.card}>
       <Text style={styles.title}>每日营养素</Text>
-      <Text style={styles.subtitle}>按今日体重与每公斤目标估算今日摄入量</Text>
 
       {todayWeight !== undefined && weightKg !== undefined ? (
         <View testID="macro-today-weight" style={styles.weightBox}>
@@ -213,11 +212,8 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
               </Text>
             </View>
           ))}
-          <Text style={styles.formula}>每日摄入量 = 今日体重 (kg) × 每公斤目标 (g/kg)</Text>
         </View>
       ) : null}
-
-      <Text style={styles.disclaimer}>以上为估算参考值，实际摄入请结合个人情况调整</Text>
     </View>
   );
 }
@@ -237,12 +233,6 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 26,
       fontWeight: '600',
       color: colors.textPrimary,
-    },
-    subtitle: {
-      marginTop: 4,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
     },
     weightBox: {
       marginTop: 16,
@@ -392,21 +382,6 @@ function createStyles(colors: ThemeColors) {
     macroUnit: {
       fontSize: 12,
       fontWeight: '500',
-      color: colors.textMuted,
-    },
-    formula: {
-      marginTop: 8,
-      paddingTop: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colors.border,
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
-    },
-    disclaimer: {
-      marginTop: 12,
-      fontSize: 12,
-      lineHeight: 18,
       color: colors.textMuted,
     },
   });
