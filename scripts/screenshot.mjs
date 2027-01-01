@@ -395,24 +395,26 @@ try {
   assert((await cellText(twoDaysAgo, 'cardio')) === '✓', '清除体重不应影响当天打卡');
   console.log('✓ 取消/清除体重行为正常');
 
-  // 7. 计算栏目：BMI 计算、自动带入最新体重、输入校验、栏目切换与数据隔离
+  // 7. 计算栏目：BMI 实时计算、自动带入最新体重、输入校验、栏目切换与数据隔离
   await calcTab.click();
   await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   assert((await calcTab.getAttribute('aria-selected')) === 'true', '点击后应选中计算栏目');
   assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
+  assert((await page.getByTestId('bmi-calculate').count()) === 0, 'BMI 计算不应显示计算按钮');
   assert(
     (await page.getByTestId('bmi-weight-input').inputValue()) === '152.6',
     '应自动带入最近一条体重 152.6 斤',
   );
+  assert((await page.getByTestId('bmi-result').count()) === 0, '身高为空时不应展示结果');
+  assert((await page.getByTestId('bmi-error').count()) === 0, '身高为空时不应显示错误提示');
 
-  await scrollCardToTop('bmi-card', 420);
-  const calcBoxBefore = await page.getByTestId('bmi-calculate').boundingBox();
-  await page.getByTestId('bmi-calculate').click();
-  await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
-  const calcBoxAfter = await page.getByTestId('bmi-calculate').boundingBox();
+  await page.getByTestId('bmi-height-input').fill('abc');
+  assert((await page.getByTestId('bmi-error').count()) === 0, '输入过程中间值不应立即报错');
+  await page.getByTestId('bmi-height-input').blur();
+  await page.getByTestId('bmi-error').waitFor({ state: 'visible' });
   assert(
-    calcBoxBefore !== null && calcBoxAfter !== null && Math.abs(calcBoxBefore.y - calcBoxAfter.y) < 1,
-    '身高错误提示出现时不应顶开计算按钮',
+    ((await page.getByTestId('bmi-error').textContent()) ?? '').includes('50 - 250 cm'),
+    '身高失焦后仍非法应显示身高错误提示',
   );
   assert((await page.getByTestId('bmi-result').count()) === 0, '身高无效时不应展示结果');
   await page.waitForTimeout(180);
@@ -422,23 +424,29 @@ try {
     '身高校验失败后输入框边框应显示错误色',
   );
 
-  await page.getByTestId('bmi-height-input').fill('abc');
-  await page.getByTestId('bmi-calculate').click();
-  await page.getByText('请输入 50 - 250 cm 之间的身高，可保留一位小数').waitFor();
-
   await page.getByTestId('bmi-height-input').fill('175');
-  await page.getByTestId('bmi-calculate').click();
   await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('bmi-error').count()) === 0, '合法身高不应显示错误提示');
   assert((await page.getByTestId('bmi-value').textContent()) === '24.9', '175cm/152.6斤应为 BMI 24.9');
   assert((await page.getByTestId('bmi-category').textContent()) === '超重', 'BMI 24.9 应分类为超重');
 
   await page.getByTestId('bmi-weight-input').fill('1000');
-  assert((await page.getByTestId('bmi-result').count()) === 0, '修改输入后应清除旧结果');
-  await page.getByTestId('bmi-calculate').click();
-  await page.getByText('请输入 0.1 - 999.9 斤之间的体重，可保留一位小数').waitFor();
+  await page.getByTestId('bmi-result').waitFor({ state: 'detached' });
+  await page.getByTestId('bmi-weight-input').blur();
+  await page.getByTestId('bmi-error').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('bmi-error').textContent()) ?? '').includes('0.1 - 999.9 斤'),
+    '体重失焦后仍非法应显示体重错误提示',
+  );
+  await page.waitForTimeout(180);
+  assert(
+    (await styleOf(page.getByTestId('bmi-weight-input').locator('..'), 'border-top-color')) ===
+      'rgb(229, 128, 111)',
+    '体重校验失败后输入框边框应显示错误色',
+  );
   assert((await page.getByTestId('bmi-result').count()) === 0, '体重无效时不应展示结果');
 
-  // 重新载入以拍摄自动带入最新体重的计算页截图
+  // 重新载入以验证身高持久化、自动计算并拍摄截图
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
@@ -451,6 +459,11 @@ try {
   assert(
     (await page.getByTestId('bmi-height-input').inputValue()) === '175',
     '刷新后应恢复上次输入的身高 175',
+  );
+  await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  assert(
+    (await page.getByTestId('bmi-value').textContent()) === '24.9',
+    '刷新后无需点击应按身高与自动体重直接显示 BMI 24.9',
   );
   await scrollCardToTop('bmi-card', 420);
   await page.getByTestId('bmi-height-input').click();
@@ -471,8 +484,11 @@ try {
     '输入框聚焦后边框应显示强调色',
   );
   await page.getByTestId('bmi-height-input').fill('180');
-  await page.getByTestId('bmi-calculate').click();
-  await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="bmi-value"]')?.textContent === '23.5',
+    undefined,
+    { timeout: 1500 },
+  );
   assert((await page.getByTestId('bmi-value').textContent()) === '23.5', '180cm/152.6斤应为 BMI 23.5');
   assert((await page.getByTestId('bmi-category').textContent()) === '正常', 'BMI 23.5 应分类为正常');
   await page.waitForTimeout(320);
@@ -485,7 +501,7 @@ try {
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
   assert((await page.getByTestId('bmi-height-input').inputValue()) === '180', '切换栏目后应保留计算输入');
-  console.log('✓ BMI 计算、自动带入最新体重、输入校验与栏目切换正常');
+  console.log('✓ BMI 计算直接实时显示结果、自动带入最新体重、输入校验与栏目切换正常');
 
   // 8. 每日营养素：自动读取今日体重，按每公斤目标克数实时计算蛋白质、碳水与脂肪
   const macroWeightText = (await page.getByTestId('macro-today-weight').textContent()) ?? '';
@@ -1994,8 +2010,11 @@ try {
     'BMI 体重应自动带入今日体重 152.6',
   );
   await clockPage.getByTestId('bmi-weight-input').fill('140');
-  await clockPage.getByTestId('bmi-calculate').click();
-  await clockPage.getByTestId('bmi-result').waitFor({ state: 'visible' });
+  await clockPage.waitForFunction(
+    () => document.querySelector('[data-testid="bmi-value"]')?.textContent === '24.7',
+    undefined,
+    { timeout: 1500 },
+  );
   assert(
     (await clockPage.getByTestId('bmi-value').textContent()) === '24.7',
     '168.5cm/140斤应为 BMI 24.7',
@@ -2032,19 +2051,18 @@ try {
     (await clockPage.getByTestId('bmi-weight-input').inputValue()) === '151.2',
     '第二天主页录入新体重后 BMI 体重应自动更新为 151.2',
   );
+  await clockPage.waitForFunction(
+    () => document.querySelector('[data-testid="bmi-value"]')?.textContent === '26.6',
+    undefined,
+    { timeout: 1500 },
+  );
   assert(
-    (await clockPage.getByTestId('bmi-result').count()) === 0,
-    '自动同步新体重后应清除旧 BMI 结果',
+    (await clockPage.getByTestId('bmi-value').textContent()) === '26.6',
+    '自动同步新体重后应无需点击按 168.5cm/151.2斤重算为 BMI 26.6',
   );
   assert(
     (await clockPage.getByTestId('bmi-height-input').inputValue()) === '168.5',
     '跨天与自动同步后应保留已输入的身高 168.5',
-  );
-  await clockPage.getByTestId('bmi-calculate').click();
-  await clockPage.getByTestId('bmi-result').waitFor({ state: 'visible' });
-  assert(
-    (await clockPage.getByTestId('bmi-value').textContent()) === '26.6',
-    '168.5cm/151.2斤应为 BMI 26.6',
   );
 
   // 跨过零点后饮食页自动跟随到新的一天，并沿用上次使用的窗口开始时间

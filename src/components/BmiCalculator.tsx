@@ -1,6 +1,6 @@
-// BMI 计算组件：输入身高（自动保存上次合法输入）与体重（斤），展示 BMI 结果与中国成人体型范围；自动带入全部记录中的最新体重，主页最新体重更新时会覆盖手动输入，不修改打卡记录。
+// BMI 计算组件：输入身高（自动保存上次合法输入）与体重（斤）后实时展示 BMI 结果与中国成人体型范围，无需点击计算；自动带入全部记录中的最新体重，主页最新体重更新时会覆盖手动输入，不修改打卡记录。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import {
   BMI_CATEGORY_LABELS,
@@ -21,7 +21,6 @@ import {
   USE_NATIVE_DRIVER,
   useAnimatedValue,
   useFocusBorder,
-  usePressScaleValue,
   useReduceMotion,
 } from '../motion';
 import { parseWeightInput } from '../records';
@@ -37,10 +36,11 @@ type BmiCalculatorProps = {
 type BmiResult = {
   bmi: number;
   category: BmiCategory;
-  baseKey: string;
 };
 
 type BmiField = 'height' | 'weight';
+
+type FieldBlurState = Record<BmiField, boolean>;
 
 type BmiStyles = ReturnType<typeof createStyles>;
 
@@ -136,34 +136,34 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
   const reduceMotion = useReduceMotion();
   const [heightInput, setHeightInput] = useState('');
   const [weightDraft, setWeightDraft] = useState<WeightDraft | null>(null);
-  const [result, setResult] = useState<BmiResult | null>(null);
-  const [error, setError] = useState('');
-  const [errorField, setErrorField] = useState<BmiField | null>(null);
   const [focusedField, setFocusedField] = useState<BmiField | null>(null);
+  const [blurredFields, setBlurredFields] = useState<FieldBlurState>({
+    height: false,
+    weight: false,
+  });
   const heightInputRef = useRef<TextInputInstance>(null);
   const weightInputRef = useRef<TextInputInstance>(null);
   const heightTouchedRef = useRef(false);
-  const {
-    scale: calcScale,
-    onPressIn: handleCalcPressIn,
-    onPressOut: handleCalcPressOut,
-  } = usePressScaleValue(0.97, reduceMotion);
-  const heightBorder = useFocusBorder(
-    colors,
-    focusedField === 'height',
-    errorField === 'height',
-    reduceMotion,
-  );
-  const weightBorder = useFocusBorder(
-    colors,
-    focusedField === 'weight',
-    errorField === 'weight',
-    reduceMotion,
-  );
 
   const baseKey = latestWeightKey(latestWeight);
   const { input: weightInput } = resolveWeightInput(latestWeight, weightDraft);
-  const visibleResult = result && result.baseKey === baseKey ? result : null;
+  const height = parseHeightInput(heightInput);
+  const weight = parseWeightInput(weightInput);
+  // 输入过程中间值不立即报错，失焦后仍非法才提示并标红
+  const heightInvalid = heightInput.trim() !== '' && height === null;
+  const weightInvalid = weightInput.trim() !== '' && weight === null;
+  const heightError = blurredFields.height && heightInvalid;
+  const weightError = blurredFields.weight && weightInvalid;
+  const error = heightError
+    ? '请输入 50 - 250 cm 之间的身高，可保留一位小数'
+    : weightError
+      ? '请输入 0.1 - 999.9 斤之间的体重，可保留一位小数'
+      : '';
+  const bmi = height !== null && weight !== null ? calculateBmi(height, weight) : null;
+  const visibleResult: BmiResult | null =
+    bmi !== null ? { bmi, category: classifyBmi(bmi) } : null;
+  const heightBorder = useFocusBorder(colors, focusedField === 'height', heightError, reduceMotion);
+  const weightBorder = useFocusBorder(colors, focusedField === 'weight', weightError, reduceMotion);
   const previousBaseKeyRef = useRef(baseKey);
 
   useEffect(() => {
@@ -177,60 +177,28 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
     };
   }, []);
 
-  // 主页最新体重发生变化（如跨天录入新体重）时，丢弃手动修改与旧计算结果
+  // 主页最新体重发生变化（如跨天录入新体重）时，丢弃手动修改并自动按最新体重重算
   useEffect(() => {
     if (previousBaseKeyRef.current === baseKey) return;
     previousBaseKeyRef.current = baseKey;
     setWeightDraft(null);
-    setResult(null);
-    setError('');
-    setErrorField(null);
   }, [baseKey]);
 
   const notifyFocus = (input: TextInputInstance | null) => {
     if (input) onInputFocus?.(input);
   };
 
-  const clearFeedback = () => {
-    setResult(null);
-    if (error) setError('');
-    if (errorField) setErrorField(null);
-  };
-
   const handleHeightChange = (value: string) => {
     heightTouchedRef.current = true;
     setHeightInput(value);
-    clearFeedback();
     void saveBmiHeight(value);
   };
 
   const handleWeightChange = (value: string) => {
     setWeightDraft({ text: value, baseKey });
-    clearFeedback();
   };
 
-  const handleCalculate = () => {
-    const height = parseHeightInput(heightInput);
-    if (height === null) {
-      setResult(null);
-      setError('请输入 50 - 250 cm 之间的身高，可保留一位小数');
-      setErrorField('height');
-      heightInputRef.current?.focus();
-      return;
-    }
-    const weight = parseWeightInput(weightInput);
-    if (weight === null) {
-      setResult(null);
-      setError('请输入 0.1 - 999.9 斤之间的体重，可保留一位小数');
-      setErrorField('weight');
-      weightInputRef.current?.focus();
-      return;
-    }
-    const bmi = calculateBmi(height, weight);
-    setError('');
-    setErrorField(null);
-    setResult({ bmi, category: classifyBmi(bmi), baseKey });
-    heightInputRef.current?.blur();
+  const dismissKeyboard = () => {
     weightInputRef.current?.blur();
     Keyboard.dismiss();
   };
@@ -251,9 +219,13 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
               onChangeText={handleHeightChange}
               onFocus={() => {
                 setFocusedField('height');
+                setBlurredFields((prev) => (prev.height ? { ...prev, height: false } : prev));
                 notifyFocus(heightInputRef.current);
               }}
-              onBlur={() => setFocusedField((prev) => (prev === 'height' ? null : prev))}
+              onBlur={() => {
+                setFocusedField((prev) => (prev === 'height' ? null : prev));
+                setBlurredFields((prev) => (prev.height ? prev : { ...prev, height: true }));
+              }}
               onSubmitEditing={() => weightInputRef.current?.focus()}
               placeholder="例如 175"
               placeholderTextColor={colors.textMuted}
@@ -276,39 +248,29 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
               onChangeText={handleWeightChange}
               onFocus={() => {
                 setFocusedField('weight');
+                setBlurredFields((prev) => (prev.weight ? { ...prev, weight: false } : prev));
                 notifyFocus(weightInputRef.current);
               }}
-              onBlur={() => setFocusedField((prev) => (prev === 'weight' ? null : prev))}
+              onBlur={() => {
+                setFocusedField((prev) => (prev === 'weight' ? null : prev));
+                setBlurredFields((prev) => (prev.weight ? prev : { ...prev, weight: true }));
+              }}
               placeholder="例如 152.5"
               placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
               returnKeyType="done"
-              onSubmitEditing={handleCalculate}
+              onSubmitEditing={dismissKeyboard}
               maxLength={5}
               accessibilityLabel="体重（斤）"
             />
           </Animated.View>
         </View>
 
-        <View style={styles.errorSlot}>
-          {error ? (
-            <Text testID="bmi-error" style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
-        </View>
-
-        <Pressable
-          testID="bmi-calculate"
-          accessibilityRole="button"
-          onPress={handleCalculate}
-          onPressIn={handleCalcPressIn}
-          onPressOut={handleCalcPressOut}
-        >
-          <Animated.View style={[styles.calcButton, { transform: [{ scale: calcScale }] }]}>
-            <Text style={styles.calcButtonText}>计算 BMI</Text>
-          </Animated.View>
-        </Pressable>
+        {error ? (
+          <Text testID="bmi-error" style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
       </View>
 
       {visibleResult ? (
@@ -373,27 +335,11 @@ function createStyles(colors: ThemeColors) {
       outlineWidth: 0,
       outlineColor: 'transparent',
     },
-    errorSlot: {
-      marginTop: 8,
-      height: 20,
-      justifyContent: 'center',
-    },
     error: {
+      marginTop: 8,
       fontSize: 12,
       lineHeight: 18,
       color: colors.danger,
-    },
-    calcButton: {
-      height: 48,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accent,
-    },
-    calcButtonText: {
-      fontSize: 15,
-      fontWeight: '500',
-      color: colors.accentText,
     },
     resultHeader: {
       flexDirection: 'row',
