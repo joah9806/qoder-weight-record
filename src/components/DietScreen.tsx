@@ -1,7 +1,14 @@
-// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览，可通过概览日期格切换查看日期，并分发窗口步进与餐次点击事件；不直接读写存储。
-import { Fragment, useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览；可通过概览日期格切换查看日期，按住时间轴绿色时间段左右滑动调整窗口开始时间，并分发餐次点击事件；不直接读写存储。
+import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
 import type { DateRangeSelection } from '../dateRange';
 import {
   compareMealWithWindow,
@@ -11,12 +18,21 @@ import {
   getDietOverview,
   getWindowEnd,
   getWindowSegments,
+  shiftWindowStart,
   summarizeDietDay,
   DIET_MEALS,
   DIET_MEAL_LABELS,
+  WINDOW_STEP_MINUTES,
   type DietData,
   type DietMeal,
 } from '../diet';
+import {
+  EASE_OUT,
+  MOTION,
+  USE_NATIVE_DRIVER,
+  useAnimatedValue,
+  useReduceMotion,
+} from '../motion';
 import { withAlpha, type ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 
@@ -26,27 +42,28 @@ type DietScreenProps = {
   today: string;
   overviewRange: DateRangeSelection;
   onChangeDate: (dateKey: string) => void;
-  onStepWindowStart: (deltaSteps: number) => void;
+  onWindowStartChange: (nextStart: string) => void;
   onPressMeal: (meal: DietMeal) => void;
 };
 
 type DietStyles = ReturnType<typeof createStyles>;
 
+const SEGMENT_ACTIVE_SCALE = 1.5;
+const STEPS_PER_DAY = (24 * 60) / WINDOW_STEP_MINUTES;
+
 function toPercent(fraction: number): `${number}%` {
   return `${Math.min(100, Math.max(0, fraction * 100))}%`;
 }
 
-function StepIcon({ type, color }: { type: 'minus' | 'plus'; color: string }) {
-  return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-      <Path
-        d={type === 'minus' ? 'M5 12h14' : 'M12 5v14M5 12h14'}
-        stroke={color}
-        strokeWidth={2.2}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
+// 放大开始时让绿色段向靠墙的一侧收起，避免贴边时放大到时间轴外
+function segmentOriginX(segment: { start: number; duration: number }): number {
+  const left = segment.start / 1440;
+  const width = segment.duration / 1440;
+  const scaleDelta = SEGMENT_ACTIVE_SCALE - 1;
+  if (width <= 0 || scaleDelta <= 0) return 0.5;
+  const upper = left / (scaleDelta * width);
+  const lower = 1 - (1 - left - width) / (scaleDelta * width);
+  return Math.min(1, Math.max(0, Math.min(Math.max(0.5, lower), upper)));
 }
 
 function DayDot({
@@ -85,11 +102,17 @@ export function DietScreen({
   today,
   overviewRange,
   onChangeDate,
-  onStepWindowStart,
+  onWindowStartChange,
   onPressMeal,
 }: DietScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const reduceMotion = useReduceMotion();
+  const segmentScale = useAnimatedValue(1);
+  const trackWidthRef = useRef(0);
+  const dragStartXRef = useRef(0);
+  const dragBaseStartRef = useRef<string | null>(null);
+  const lastEmittedStartRef = useRef<string | null>(null);
 
   const dayRecord = data.days[dateKey];
   const windowStart = getDayWindowStart(data, dateKey);
@@ -100,6 +123,64 @@ export function DietScreen({
   const showMonth = overview.days.some((day) => day.monthNumber !== overview.days[0]?.monthNumber);
   const isToday = dateKey === today;
   const summaryTone = summary.recorded === 0 ? 'muted' : summary.allInWindow ? 'ok' : 'warn';
+
+  const animateSegmentScale = useCallback(
+    (toValue: number) => {
+      segmentScale.stopAnimation();
+      if (reduceMotion) {
+        segmentScale.setValue(1);
+        return;
+      }
+      Animated.timing(segmentScale, {
+        toValue,
+        duration: MOTION.state,
+        easing: EASE_OUT,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }).start();
+    },
+    [reduceMotion, segmentScale],
+  );
+
+  useEffect(
+    () => () => {
+      segmentScale.stopAnimation();
+    },
+    [segmentScale],
+  );
+
+  const handleSegmentGrant = (event: GestureResponderEvent) => {
+    dragStartXRef.current = event.nativeEvent.pageX;
+    dragBaseStartRef.current = windowStart;
+    lastEmittedStartRef.current = windowStart;
+    animateSegmentScale(SEGMENT_ACTIVE_SCALE);
+  };
+
+  const handleSegmentMove = (event: GestureResponderEvent) => {
+    const baseStart = dragBaseStartRef.current;
+    const trackWidth = trackWidthRef.current;
+    if (!baseStart || trackWidth <= 0) return;
+    const deltaSteps = Math.round(
+      ((event.nativeEvent.pageX - dragStartXRef.current) / trackWidth) * STEPS_PER_DAY,
+    );
+    const nextStart = shiftWindowStart(baseStart, deltaSteps);
+    if (nextStart === lastEmittedStartRef.current) return;
+    lastEmittedStartRef.current = nextStart;
+    onWindowStartChange(nextStart);
+  };
+
+  const finishSegmentDrag = () => {
+    dragBaseStartRef.current = null;
+    lastEmittedStartRef.current = null;
+    animateSegmentScale(1);
+  };
+
+  const handleSegmentAccessibilityAction = (actionName: string) => {
+    if (actionName === 'increment') {
+      onWindowStartChange(shiftWindowStart(windowStart, 1));
+    } else if (actionName === 'decrement') {
+      onWindowStartChange(shiftWindowStart(windowStart, -1));
+    }
+  };
 
   return (
     <ScrollView
@@ -130,31 +211,11 @@ export function DietScreen({
         </View>
 
         <View style={styles.timeRow}>
-          <View style={styles.stepper}>
-            <Pressable
-              testID="diet-window-minus"
-              accessibilityRole="button"
-              accessibilityLabel="开始时间减 30 分钟"
-              onPress={() => onStepWindowStart(-1)}
-              style={({ pressed }) => [styles.stepButton, pressed && styles.controlPressed]}
-            >
-              <StepIcon type="minus" color={colors.textSecondary} />
-            </Pressable>
-            <View style={styles.timeBlock}>
-              <Text testID="diet-window-start" style={styles.timeValue}>
-                {windowStart}
-              </Text>
-              <Text style={styles.timeLabel}>开始</Text>
-            </View>
-            <Pressable
-              testID="diet-window-plus"
-              accessibilityRole="button"
-              accessibilityLabel="开始时间加 30 分钟"
-              onPress={() => onStepWindowStart(1)}
-              style={({ pressed }) => [styles.stepButton, pressed && styles.controlPressed]}
-            >
-              <StepIcon type="plus" color={colors.textSecondary} />
-            </Pressable>
+          <View style={styles.timeBlock}>
+            <Text testID="diet-window-start" style={styles.timeValue}>
+              {windowStart}
+            </Text>
+            <Text style={styles.timeLabel}>开始</Text>
           </View>
           <Text style={styles.timeDash}>—</Text>
           <View style={styles.timeBlock}>
@@ -166,20 +227,70 @@ export function DietScreen({
         </View>
 
         <View style={styles.timeline}>
-          <View testID="diet-timeline" style={styles.timelineTrack}>
-            {segments.map((segment, index) => (
-              <View
-                key={`${segment.start}-${index}`}
-                testID={`diet-timeline-segment-${index}`}
-                style={[
-                  styles.timelineFill,
-                  {
-                    left: toPercent(segment.start / 1440),
-                    width: toPercent(segment.duration / 1440),
-                  },
-                ]}
-              />
-            ))}
+          <View
+            testID="diet-timeline"
+            style={styles.timelineTrack}
+            onLayout={(event) => {
+              trackWidthRef.current = event.nativeEvent.layout.width;
+            }}
+          >
+            {[segments[0], segments[1] ?? null].map((segment, index) => {
+              const hasSegment = segment !== null;
+              return (
+                <View
+                  key={`segment-${index}`}
+                  testID={`diet-timeline-hit-${index}`}
+                  accessible={hasSegment}
+                  accessibilityRole={hasSegment ? 'adjustable' : undefined}
+                  accessibilityLabel={
+                    hasSegment
+                      ? `进食窗口 ${windowStart} 至 ${windowEnd.endTime}，左右滑动调整`
+                      : undefined
+                  }
+                  accessibilityActions={
+                    hasSegment
+                      ? [
+                          { name: 'increment', label: '延后 30 分钟' },
+                          { name: 'decrement', label: '提前 30 分钟' },
+                        ]
+                      : undefined
+                  }
+                  onAccessibilityAction={
+                    hasSegment
+                      ? (event) => handleSegmentAccessibilityAction(event.nativeEvent.actionName)
+                      : undefined
+                  }
+                  onStartShouldSetResponder={() => hasSegment}
+                  onMoveShouldSetResponder={() => hasSegment}
+                  onResponderTerminationRequest={() => false}
+                  onResponderGrant={handleSegmentGrant}
+                  onResponderMove={handleSegmentMove}
+                  onResponderRelease={finishSegmentDrag}
+                  onResponderTerminate={finishSegmentDrag}
+                  pointerEvents={hasSegment ? 'auto' : 'none'}
+                  style={[
+                    styles.timelineHitArea,
+                    {
+                      left: toPercent(segment ? segment.start / 1440 : 0),
+                      width: toPercent(segment ? segment.duration / 1440 : 0),
+                    },
+                  ]}
+                >
+                  {segment ? (
+                    <Animated.View
+                      testID={`diet-timeline-segment-${index}`}
+                      style={[
+                        styles.timelineFill,
+                        {
+                          transform: [{ scale: segmentScale }],
+                          transformOrigin: `${segmentOriginX(segment) * 100}% 50%`,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
           </View>
           <View style={styles.timelineTicks}>
             {['0', '6', '12', '18', '24'].map((tick) => (
@@ -361,9 +472,6 @@ function createStyles(colors: ThemeColors) {
       fontWeight: '500',
       color: colors.accent,
     },
-    controlPressed: {
-      backgroundColor: colors.headerSurface,
-    },
     card: {
       borderRadius: 16,
       borderWidth: StyleSheet.hairlineWidth,
@@ -404,22 +512,7 @@ function createStyles(colors: ThemeColors) {
       marginTop: 16,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    stepper: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    stepButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.inputBackground,
-      alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'space-around',
     },
     timeBlock: {
       minWidth: 82,
@@ -452,14 +545,19 @@ function createStyles(colors: ThemeColors) {
     timelineTrack: {
       height: 10,
       borderRadius: 5,
-      overflow: 'hidden',
       backgroundColor: colors.headerSurface,
       position: 'relative',
     },
-    timelineFill: {
+    timelineHitArea: {
       position: 'absolute',
-      top: 0,
-      bottom: 0,
+      top: -11,
+      height: 32,
+      justifyContent: 'center',
+      zIndex: 1,
+    },
+    timelineFill: {
+      width: '100%',
+      height: 10,
       borderRadius: 5,
       backgroundColor: colors.accent,
     },

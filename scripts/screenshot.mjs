@@ -1050,6 +1050,45 @@ try {
   const closeDietSheet = async () => {
     await dietSheet.waitFor({ state: 'hidden', timeout: 3000 });
   };
+  const segmentScaleOf = async (locator) =>
+    locator.evaluate((el) => {
+      const raw = window.getComputedStyle(el).transform;
+      const match = raw?.match(/^matrix(?:3d)?\(([^,]+)/);
+      return match ? Number(match[1]) : 1;
+    });
+  // 按住绿色时间段横向拖动指定档位（每档 30 分钟），同时校验按住放大到 1.5 倍与松手恢复
+  const dragDietWindow = async (targetPage, steps, segmentIndex = 0, beforeRelease) => {
+    const track = targetPage.getByTestId('diet-timeline');
+    const segment = targetPage.getByTestId(`diet-timeline-segment-${segmentIndex}`);
+    await track.waitFor({ state: 'visible', timeout: 3000 });
+    const trackBox = await track.boundingBox();
+    const segmentBox = await segment.boundingBox();
+    assert(
+      trackBox !== null && segmentBox !== null,
+      '拖动前应能获取时间轴与绿色时间段的位置',
+    );
+    const startX = segmentBox.x + segmentBox.width / 2;
+    const startY = segmentBox.y + segmentBox.height / 2;
+    const dx = (trackBox.width * steps) / 48;
+    await targetPage.mouse.move(startX, startY);
+    await targetPage.mouse.down();
+    await targetPage.waitForTimeout(260);
+    const pressedScale = await segmentScaleOf(segment);
+    assert(
+      Math.abs(pressedScale - 1.5) <= 0.03,
+      `按住绿色时间段应放大到 1.5 倍，实际为 ${pressedScale.toFixed(3)}`,
+    );
+    await targetPage.mouse.move(startX + dx, startY, { steps: 12 });
+    await targetPage.waitForTimeout(120);
+    if (beforeRelease) await beforeRelease();
+    await targetPage.mouse.up();
+    await targetPage.waitForTimeout(260);
+    const releasedScale = await segmentScaleOf(segment);
+    assert(
+      Math.abs(releasedScale - 1) <= 0.03,
+      `松开绿色时间段后应恢复到 1 倍，实际为 ${releasedScale.toFixed(3)}`,
+    );
+  };
   // 深色示例：今天早餐窗口外、午餐窗口内、晚餐未记录；近 7 天 4 天达标、2 天未达标、1 天未记录；另有 45 天前 1 天未达标
   const darkDietData = {
     defaultWindowStart: '10:00',
@@ -1147,6 +1186,38 @@ try {
     ((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('禁食 16 小时') &&
       ((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('进食 8 小时'),
     '进食窗口卡片应显示禁食 16 小时与进食 8 小时',
+  );
+  assert(
+    (await page.getByTestId('diet-window-minus').count()) === 0 &&
+      (await page.getByTestId('diet-window-plus').count()) === 0,
+    '进食窗口时间两侧不应再显示 -/+ 按钮',
+  );
+  const initialTrackBox = await page.getByTestId('diet-timeline').boundingBox();
+  const initialSegmentBox = await page.getByTestId('diet-timeline-segment-0').boundingBox();
+  assert(
+    initialTrackBox !== null &&
+      initialSegmentBox !== null &&
+      Math.abs(initialSegmentBox.width - initialTrackBox.width * (8 / 24)) < 2 &&
+      Math.abs(initialSegmentBox.x - (initialTrackBox.x + initialTrackBox.width * (10 / 24))) < 2,
+    '拖动前绿色时间段应位于 24 小时时间轴 10:00–18:00 区间',
+  );
+  await dragDietWindow(page, 4, 0, async () => {
+    await waitForDietText('diet-window-start', '12:00');
+    assert(
+      (await page.getByTestId('diet-window-end').textContent()) === '20:00',
+      '按住向右滑动时上方时间应实时更新为 12:00–20:00',
+    );
+  });
+  await waitForDietText('diet-window-start', '12:00');
+  assert(
+    (await page.getByTestId('diet-window-end').textContent()) === '20:00',
+    '松手后应保持拖动后的 12:00–20:00 窗口',
+  );
+  await dragDietWindow(page, -4);
+  await waitForDietText('diet-window-start', '10:00');
+  assert(
+    (await page.getByTestId('diet-window-end').textContent()) === '18:00',
+    '按住向左拖回后窗口应恢复 10:00–18:00',
   );
 
   assert(
@@ -1419,16 +1490,16 @@ try {
   assert((await cellText(today, 'dinner')) === '✓', '清除饮食晚餐不应取消主页晚餐打卡');
   await openDietTab();
 
-  // 窗口记忆与跨午夜：新日期/无记录日期使用上次开始时间，历史有记录日期保留当天窗口；20:00 跨到次日 04:00
-  await page.getByTestId('diet-window-plus').click();
-  await waitForDietText('diet-window-start', '10:30');
-  assert((await page.getByTestId('diet-window-end').textContent()) === '18:30', '窗口 10:30 开始应在 18:30 结束');
+  // 窗口记忆与跨午夜：按住绿色时间段左右滑动调整；新日期/无记录日期使用上次开始时间，历史有记录日期保留当天窗口；20:00 跨到次日 04:00
+  await dragDietWindow(page, 4);
+  await waitForDietText('diet-window-start', '12:00');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '20:00', '窗口 12:00 开始应在 20:00 结束');
   await page.waitForFunction(
     ({ key, dateKey }) => {
       const raw = window.localStorage.getItem(key);
       if (!raw) return false;
       const stored = JSON.parse(raw);
-      return stored.defaultWindowStart === '10:30' && stored.days?.[dateKey]?.windowStart === '10:30';
+      return stored.defaultWindowStart === '12:00' && stored.days?.[dateKey]?.windowStart === '12:00';
     },
     { key: 'qoder:diet:v1', dateKey: today },
     { timeout: 3000 },
@@ -1437,13 +1508,11 @@ try {
   await waitForDietText('diet-window-start', '10:00');
   assert((await page.getByTestId('diet-window-end').textContent()) === '18:00', '历史日期应保留当天的 10:00–18:00 窗口');
   await page.getByTestId(`diet-overview-day-${fourDaysAgo}`).click();
-  await waitForDietText('diet-window-start', '10:30');
+  await waitForDietText('diet-window-start', '12:00');
   assert((await page.getByTestId('diet-meal-summary').textContent()) === '尚未记录', '无记录日期应显示“尚未记录”');
   await page.getByTestId(`diet-overview-day-${today}`).click();
-  await waitForDietText('diet-window-start', '10:30');
-  for (let index = 0; index < 19; index += 1) {
-    await page.getByTestId('diet-window-plus').click();
-  }
+  await waitForDietText('diet-window-start', '12:00');
+  await dragDietWindow(page, 16);
   await waitForDietText('diet-window-start', '20:00');
   assert((await page.getByTestId('diet-window-end').textContent()) === '04:00', '窗口 20:00 开始应在次日 04:00 结束');
   assert(
@@ -1454,6 +1523,13 @@ try {
     (await page.locator('[data-testid^="diet-timeline-segment-"]').count()) === 2,
     '跨天窗口时间轴应拆成两段',
   );
+  // 跨午夜拆成两段后，拖动任一段都能继续调整
+  await dragDietWindow(page, 1, 1);
+  await waitForDietText('diet-window-start', '20:30');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '04:30', '拖动跨午夜后段后窗口应为 20:30–次日 04:30');
+  await dragDietWindow(page, -1, 0);
+  await waitForDietText('diet-window-start', '20:00');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '04:00', '拖回后跨天窗口应恢复 20:00–次日 04:00');
   await page.getByTestId('diet-meal-lunch').click();
   await dietSheet.waitFor({ state: 'visible' });
   assert(
@@ -1778,7 +1854,7 @@ try {
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   console.log(
-    '✓ 饮食栏目：16+8 窗口步进与跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
+    '✓ 饮食栏目：16+8 窗口按住放大与拖动调整、跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
   );
 
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
@@ -1978,9 +2054,9 @@ try {
     (await clockPage.getByTestId('diet-window-start').textContent()) === '10:00',
     '新设备饮食窗口应默认从 10:00 开始',
   );
-  await clockPage.getByTestId('diet-window-plus').click();
+  await dragDietWindow(clockPage, 4);
   await clockPage.waitForFunction(
-    () => document.querySelector('[data-testid="diet-window-start"]')?.textContent === '10:30',
+    () => document.querySelector('[data-testid="diet-window-start"]')?.textContent === '12:00',
     undefined,
     { timeout: 3000 },
   );
@@ -1989,7 +2065,7 @@ try {
       const raw = window.localStorage.getItem('qoder:diet:v1');
       if (!raw) return false;
       const stored = JSON.parse(raw);
-      return stored.defaultWindowStart === '10:30';
+      return stored.defaultWindowStart === '12:00';
     },
     undefined,
     { timeout: 3000 },
@@ -2076,8 +2152,8 @@ try {
     '跨过零点后饮食页应自动停留在新的一天',
   );
   assert(
-    (await clockPage.getByTestId('diet-window-start').textContent()) === '10:30',
-    '新日期饮食窗口应沿用上次使用的开始时间 10:30',
+    (await clockPage.getByTestId('diet-window-start').textContent()) === '12:00',
+    '新日期饮食窗口应沿用上次拖动设置的开始时间 12:00',
   );
   await clockContext.close();
   console.log('✓ 身高持久化与次日主页录入后手动体重自动同步正常，饮食页跨天自动进入新一天并沿用窗口开始时间');

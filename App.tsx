@@ -26,7 +26,6 @@ import {
   markHomeMealEaten,
   setDietMealTime,
   setDietWindowStart,
-  shiftWindowStart,
   type DietData,
   type DietMeal,
 } from './src/diet';
@@ -215,15 +214,9 @@ export default function App() {
     [today],
   );
 
-  const handleStepDietWindowStart = useCallback(
-    (deltaSteps: number) => {
-      setDietData((prev) =>
-        setDietWindowStart(
-          prev,
-          dietDate,
-          shiftWindowStart(getDayWindowStart(prev, dietDate), deltaSteps),
-        ),
-      );
+  const handleDietWindowStartChange = useCallback(
+    (nextStart: string) => {
+      setDietData((prev) => setDietWindowStart(prev, dietDate, nextStart));
     },
     [dietDate],
   );
@@ -288,7 +281,7 @@ export default function App() {
               today={today}
               overviewRange={dietRange}
               onChangeDate={handleDietChangeDate}
-              onStepWindowStart={handleStepDietWindowStart}
+              onWindowStartChange={handleDietWindowStartChange}
               onPressMeal={handlePressDietMeal}
             />
             <DateRangeBar

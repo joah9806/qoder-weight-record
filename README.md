@@ -12,7 +12,7 @@
 - **自动新增当天行**：每天 0 点后（或从后台切回前台时）表格顶部自动出现新一天的空行，日期范围随之更新；若饮食页仍停留在“今天”会自动跟随到新的一天，查看历史日期时保持不变；更早的历史数据仍保留在本机。
 - **表格打卡**：当天点按早餐 / 午餐 / 晚餐 / 有氧 / 力量的格子即可打勾，再点一次取消；历史日期轻点只提示不修改，需长按单元格（显示绿色进度线）才能修改，避免误触。
 - **体重记录**：当天点体重格子弹出数字输入框，历史日期需长按体重格子；支持 0.1–999.9 斤、最多输入一位小数，表格统一显示一位小数（如 153.0）；可修改、可清除；弹窗关闭后键盘焦点回到触发它的体重单元格。
-- **16+8 饮食记录**：饮食栏目默认显示今天，可通过下方饮食概览卡片点击日期格查看历史日期。进食窗口默认 10:00–18:00，以 30 分钟为步进调整开始时间，结束时间自动为开始后 8 小时；16:00 及以后开始会跨到次日并标注“次日结束”。修改后的开始时间会记忆为之后新日期与无记录日期的默认窗口，历史有记录日期保留当天自己的窗口；24 小时时间轴展示进食窗口段、禁食 16 小时与进食 8 小时，修改窗口后当天三餐状态实时重算。
+- **16+8 饮食记录**：饮食栏目默认显示今天，可通过下方饮食概览卡片点击日期格查看历史日期。进食窗口默认 10:00–18:00，时间数字两侧不再显示 −/+ 按钮，改为按住时间轴上的绿色时间段左右滑动调整开始时间（每 30 分钟一档，支持跨午夜循环）：手指按住绿色时间段时绿色段以 1.5 倍放大并带缓动动效（系统开启“减弱动态效果”时仅保留拖动调整），左右滑动过程中上方开始与结束时间实时更新，松手后恢复原大小；结束时间自动为开始后 8 小时，16:00 及以后开始会跨到次日并标注“次日结束”，跨午夜时时间轴拆成两段且任一段均可继续拖动。修改后的开始时间会记忆为之后新日期与无记录日期的默认窗口，历史有记录日期保留当天自己的窗口；24 小时时间轴展示进食窗口段、禁食 16 小时与进食 8 小时，修改窗口后当天三餐状态实时重算。
 - **三餐时间与状态**：早餐 / 午餐 / 晚餐分别显示时间与“窗口内 / 窗口外 / 记录”状态，卡片右上角汇总“尚未记录”“1 / 2 在窗口内”“3 / 3 在窗口内”等。点击餐次打开底部时间面板：未记录时按当前时间预填，已有记录时预填原时间；支持 −/+ 15 分钟、设为现在、实时预览窗口内外与窗口范围，可保存、取消或清除。
 - **主页三餐单向同步**：在饮食栏保存某一餐时间后，主页对应日期的早餐 / 午餐 / 晚餐自动打勾；清除饮食记录只清除饮食时间，不取消主页已有打卡。
 - **饮食概览与日期范围**：饮食栏目底部的日期范围入口与主页一致，默认统计近 7 天，可选择近 7 / 30 / 90 天、全部记录、调整最近天数（1–365 天）或通过日历自定义起止日期；“全部记录”从今天覆盖到最早一条有餐次记录的日期，无记录时仅显示今天。概览单元格按从旧到新排列，每行 7 天并自动换行，跨越不同月份时日期显示为“月/日”；每天以绿勾（三餐全在窗口内）、琥珀感叹号（已记录但有餐次在窗口外）或空心圆（未记录）标注状态，右上角汇总“达标 N 天”，点击某天可跳转查看。饮食日期范围独立于主页日期范围保存，取消不会修改当前范围。
@@ -74,17 +74,17 @@ npm run web
 npm run typecheck   # TypeScript 类型检查
 npm run lint        # ESLint 检查
 npm test            # 单元测试（日期范围、打卡切换、体重校验、BMI 与全量最新体重、每日营养素、体重趋势、16+8 饮食与按范围概览、深浅主题等）
-npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、焦点归还、饮食栏与主页同步及减弱动效
+npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、时间轴按住放大与拖动、焦点归还、饮食栏与主页同步及减弱动效
 ```
 
 重新构建 Web 预览包：`npx expo export --platform web --output-dir dist/web`。
 
 ## 产物
 
-- `release/qoder-0.19.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.19.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.20.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.20.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.19.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.20.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
@@ -95,7 +95,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                              应用入口：加载记录、日期范围与饮食数据，维护“今天”滚动更新，组合主页、饮食、计算栏目与弹窗，并处理饮食向主页三餐的单向同步
 index.ts                             Expo 根组件注册
-app.json                             应用元信息与版本号（version 0.19.0），系统外观设为自动
+app.json                             应用元信息与版本号（version 0.20.0），系统外观设为自动
 assets/                              白底黑线图标与各平台图标资源
 src/config.ts                        主页默认最近显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                       领域纯函数：打卡切换、体重校验与格式化
@@ -112,7 +112,7 @@ src/components/RecordTable.tsx       打卡表格组件
 src/components/WeightModal.tsx       体重输入弹窗
 src/components/DateRangeBar.tsx      主页与饮食底部共享的日期范围入口
 src/components/DateRangeModal.tsx    主页与饮食共享的日期范围设置面板：快捷范围、最近天数与自定义起止日期日历
-src/components/DietScreen.tsx        饮食栏目页面：进食窗口、24 小时时间轴、三餐状态与按日期范围汇总的饮食概览
+src/components/DietScreen.tsx        饮食栏目页面：可按住放大并左右拖动的进食窗口、24 小时时间轴、三餐状态与按日期范围汇总的饮食概览
 src/components/DietTimeModal.tsx     饮食时间记录面板：时间预填、±15 分钟步进、设为现在、实时状态、保存与清除
 src/components/BmiCalculator.tsx     BMI 计算组件
 src/components/MacroCalculator.tsx   每日营养素计算组件
