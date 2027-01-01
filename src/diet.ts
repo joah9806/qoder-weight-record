@@ -4,7 +4,6 @@ import {
   isValidDateKey,
   parseDateKey,
   resolveDateRangeKeys,
-  shiftDateKey,
   type DateRangeSelection,
 } from './dateRange';
 import type { RecordsMap } from './records';
@@ -173,15 +172,6 @@ export function formatWindowRangeLabel(startText: string): string {
 
 export function getCurrentTimeText(now: Date = new Date()): string {
   return formatTimeMinutes(now.getHours() * 60 + now.getMinutes());
-}
-
-export function getPrevDietDateKey(dateKey: string): string {
-  return shiftDateKey(dateKey, -1);
-}
-
-export function getNextDietDateKey(dateKey: string, today: string): string | null {
-  const next = shiftDateKey(dateKey, 1);
-  return next <= today ? next : null;
 }
 
 export function formatDietDateLabel(dateKey: string): string {

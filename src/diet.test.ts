@@ -13,8 +13,6 @@ import {
   getDaySummary,
   getDayWindowStart,
   getDietOverview,
-  getNextDietDateKey,
-  getPrevDietDateKey,
   getWindowEnd,
   getWindowSegments,
   markHomeMealEaten,
@@ -156,12 +154,6 @@ describe('每日汇总与饮食概览', () => {
     expect(formatDietDateLabel('2026-12-30')).toBe('12月30日 周三');
     expect(formatDietDateLabel('2027-01-01')).toBe('1月1日 周五');
     expect(formatDietDateLabel('bad')).toBe('bad');
-  });
-
-  it('前后日期切换支持跨年，今天之后不可继续前进', () => {
-    expect(getPrevDietDateKey('2027-01-01')).toBe('2026-12-31');
-    expect(getNextDietDateKey('2026-12-29', '2026-12-30')).toBe('2026-12-30');
-    expect(getNextDietDateKey('2026-12-30', '2026-12-30')).toBeNull();
   });
 
   it('默认饮食概览为近 7 天，按从旧到新排列并统计达标天数', () => {

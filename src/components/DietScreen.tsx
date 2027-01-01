@@ -1,4 +1,4 @@
-// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览，并分发日期切换、窗口步进与餐次点击事件；不直接读写存储。
+// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览，可通过概览日期格切换查看日期，并分发窗口步进与餐次点击事件；不直接读写存储。
 import { Fragment, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -9,8 +9,6 @@ import {
   formatMealSummary,
   getDayWindowStart,
   getDietOverview,
-  getNextDietDateKey,
-  getPrevDietDateKey,
   getWindowEnd,
   getWindowSegments,
   summarizeDietDay,
@@ -36,20 +34,6 @@ type DietStyles = ReturnType<typeof createStyles>;
 
 function toPercent(fraction: number): `${number}%` {
   return `${Math.min(100, Math.max(0, fraction * 100))}%`;
-}
-
-function ChevronIcon({ direction, color }: { direction: 'left' | 'right'; color: string }) {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Path
-        d={direction === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'}
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
 }
 
 function StepIcon({ type, color }: { type: 'minus' | 'plus'; color: string }) {
@@ -115,8 +99,6 @@ export function DietScreen({
   const overview = getDietOverview(data, overviewRange, today);
   const showMonth = overview.days.some((day) => day.monthNumber !== overview.days[0]?.monthNumber);
   const isToday = dateKey === today;
-  const prevDateKey = getPrevDietDateKey(dateKey);
-  const nextDateKey = getNextDietDateKey(dateKey, today);
   const summaryTone = summary.recorded === 0 ? 'muted' : summary.allInWindow ? 'ok' : 'warn';
 
   return (
@@ -136,34 +118,6 @@ export function DietScreen({
               <Text style={styles.todayTagText}>今天</Text>
             </View>
           ) : null}
-        </View>
-        <View style={styles.navGroup}>
-          <Pressable
-            testID="diet-date-prev"
-            accessibilityRole="button"
-            accessibilityLabel="前一天"
-            onPress={() => onChangeDate(prevDateKey)}
-            style={({ pressed }) => [styles.navButton, pressed && styles.controlPressed]}
-          >
-            <ChevronIcon direction="left" color={colors.textSecondary} />
-          </Pressable>
-          <Pressable
-            testID="diet-date-next"
-            accessibilityRole="button"
-            accessibilityLabel="后一天"
-            accessibilityState={{ disabled: nextDateKey === null }}
-            disabled={nextDateKey === null}
-            onPress={() => {
-              if (nextDateKey) onChangeDate(nextDateKey);
-            }}
-            style={({ pressed }) => [
-              styles.navButton,
-              nextDateKey === null && styles.navButtonDisabled,
-              pressed && nextDateKey !== null && styles.controlPressed,
-            ]}
-          >
-            <ChevronIcon direction="right" color={colors.textSecondary} />
-          </Pressable>
         </View>
       </View>
 
@@ -406,24 +360,6 @@ function createStyles(colors: ThemeColors) {
       lineHeight: 15,
       fontWeight: '500',
       color: colors.accent,
-    },
-    navGroup: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    navButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 11,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    navButtonDisabled: {
-      opacity: 0.35,
     },
     controlPressed: {
       backgroundColor: colors.headerSurface,

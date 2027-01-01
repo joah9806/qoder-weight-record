@@ -1128,8 +1128,9 @@ try {
   );
   assert(await page.getByTestId('diet-date-today').isVisible(), '今天应显示“今天”标签');
   assert(
-    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) === 'true',
-    '今天时后一天按钮应禁用',
+    (await page.getByTestId('diet-date-prev').count()) === 0 &&
+      (await page.getByTestId('diet-date-next').count()) === 0,
+    '饮食页顶部不应显示上一日/下一日箭头',
   );
 
   assert((await page.getByTestId('diet-window-start').textContent()) === '10:00', '默认窗口开始应为 10:00');
@@ -1255,21 +1256,18 @@ try {
     '未记录日应显示空心圆',
   );
 
-  // 日期切换：前后箭头、未来禁用、点击近 7 天跳转并保留历史日期自定义窗口
-  await page.getByTestId('diet-date-prev').click();
+  // 日期切换：通过饮食概览日期格切换历史日期与今天，并保留历史日期自定义窗口
+  await page.getByTestId(`diet-overview-day-${yesterday}`).click();
   assert((await page.getByTestId('diet-date-today').count()) === 0, '切换到历史日期后不应显示“今天”标签');
   assert(
-    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) !== 'true',
-    '历史日期应可返回后一天',
+    (await page.getByTestId(`diet-overview-day-${yesterday}`).getAttribute('aria-selected')) ===
+      'true',
+    '点击昨日概览格后应选中昨天',
   );
   await waitForDietText('diet-meal-summary', '3 / 3 在窗口内');
-  await page.getByTestId('diet-date-next').click();
+  await page.getByTestId(`diet-overview-day-${today}`).click();
   await waitForDietText('diet-date-label', todayDietDateText);
   assert(await page.getByTestId('diet-date-today').isVisible(), '回到今天应显示“今天”标签');
-  assert(
-    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) === 'true',
-    '回到今天后后一天按钮应再次禁用',
-  );
   await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).click();
   await waitForDietText('diet-window-start', '11:00');
   assert(
