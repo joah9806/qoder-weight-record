@@ -1,4 +1,4 @@
-// 底部栏目组件：渲染“主页 / 计算”两个带图标的栏目入口，通过颜色反馈当前选中项并提供按压反馈；不负责栏目内容与记录数据。
+// 底部栏目组件：渲染“主页 / 饮食 / 计算”三个带图标的栏目入口，通过颜色反馈当前选中项并提供按压反馈；不负责栏目内容与记录数据。
 import { useMemo } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,10 +7,11 @@ import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 import { TabIcon } from './TabIcon';
 
-export type TabKey = 'home' | 'calc';
+export type TabKey = 'home' | 'diet' | 'calc';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'home', label: '主页' },
+  { key: 'diet', label: '饮食' },
   { key: 'calc', label: '计算' },
 ];
 

@@ -57,6 +57,10 @@ const keyOfDay = (offset) => {
 const today = keyOfDay(0);
 const yesterday = keyOfDay(-1);
 const twoDaysAgo = keyOfDay(-2);
+const threeDaysAgo = keyOfDay(-3);
+const fourDaysAgo = keyOfDay(-4);
+const fiveDaysAgo = keyOfDay(-5);
+const sixDaysAgo = keyOfDay(-6);
 const outOfRange = keyOfDay(-30);
 
 await fs.promises.mkdir(outDir, { recursive: true });
@@ -136,7 +140,7 @@ try {
   const scrollCardToTop = (testId, bottomPadding = 72) =>
     scrollCardToTopOn(page, testId, bottomPadding);
 
-  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/计算两栏；今天排在最上面，且不显示一个月前的日期
+  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/计算三栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   const appRoot = page.getByTestId('app-root');
@@ -157,35 +161,48 @@ try {
   );
   assert((await cellText(today, 'breakfast')) === '', '今天早餐应为空白');
   const homeTab = page.getByTestId('tab-home');
+  const dietTab = page.getByTestId('tab-diet');
   const calcTab = page.getByTestId('tab-calc');
   assert(
-    (await homeTab.isVisible()) && (await calcTab.isVisible()),
-    '底部应显示“主页”和“计算”两个栏目',
+    (await homeTab.isVisible()) && (await dietTab.isVisible()) && (await calcTab.isVisible()),
+    '底部应显示“主页”“饮食”“计算”三个栏目',
   );
   assert(((await homeTab.textContent()) ?? '').includes('主页'), '第一栏应为“主页”');
-  assert(((await calcTab.textContent()) ?? '').includes('计算'), '第二栏应为“计算”');
+  assert(((await dietTab.textContent()) ?? '').includes('饮食'), '第二栏应为“饮食”');
+  assert(((await calcTab.textContent()) ?? '').includes('计算'), '第三栏应为“计算”');
+  const homeTabBox = await homeTab.boundingBox();
+  const dietTabBox = await dietTab.boundingBox();
+  const calcTabBox = await calcTab.boundingBox();
+  assert(
+    homeTabBox !== null &&
+      dietTabBox !== null &&
+      calcTabBox !== null &&
+      homeTabBox.x < dietTabBox.x &&
+      dietTabBox.x < calcTabBox.x,
+    '底部栏目顺序应为主页、饮食、计算',
+  );
   assert((await homeTab.getAttribute('aria-selected')) === 'true', '默认应选中主页栏目');
   assert((await page.getByTestId('tab-indicator').count()) === 0, '栏目上方不应显示选中横杆');
   assert(
     (await page.getByTestId('tab-icon-home').isVisible()) &&
+      (await page.getByTestId('tab-icon-diet').isVisible()) &&
       (await page.getByTestId('tab-icon-calc').isVisible()),
-    '主页和计算栏目应显示图标',
+    '主页、饮食和计算栏目应显示图标',
   );
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
-  const tabBox = await homeTab.boundingBox();
   assert(
     todayBox !== null && yesterdayBox !== null && todayBox.y < yesterdayBox.y,
     '最近的一天应排在最上面',
   );
   assert(
-    tabBox !== null && Math.abs(tabBox.y + tabBox.height - 844) < 10,
+    homeTabBox !== null && Math.abs(homeTabBox.y + homeTabBox.height - 844) < 10,
     '栏目栏应固定在页面底部',
   );
   assert((await cell(outOfRange, 'weight').count()) === 0, '超过最近一个月的日期不应显示');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
-  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部栏目正确`);
+  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部三栏栏目正确`);
 
   // 1.1 计算栏目布局与体重趋势：体重趋势在最上方、BMI 在最下方；尚无体重记录时显示空状态
   await calcTab.click();
@@ -934,6 +951,448 @@ try {
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
 
+  // 9.7 饮食栏目：16+8 窗口、三餐状态、时间弹层、近 7 天与主页三餐单向同步
+  const dietScreen = page.getByTestId('diet-screen');
+  const dietSheet = page.getByTestId('diet-time-sheet');
+  const seedDiet = async (data) => {
+    await page.evaluate((value) => {
+      window.localStorage.setItem('qoder:diet:v1', JSON.stringify(value));
+    }, data);
+  };
+  const reloadToTodayHome = async () => {
+    await page.reload({ waitUntil: 'networkidle' });
+    await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  };
+  const openDietTab = async () => {
+    await dietTab.click();
+    await dietScreen.waitFor({ state: 'visible' });
+  };
+  const waitForDietText = async (testId, expected) => {
+    await page.waitForFunction(
+      ({ id, text }) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === text,
+      { id: testId, text: expected },
+      { timeout: 3000 },
+    );
+  };
+  const closeDietSheet = async () => {
+    await dietSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  };
+  // 深色示例：今天早餐窗口外、午餐窗口内、晚餐未记录；近 7 天 4 天达标、2 天未达标、1 天未记录
+  const darkDietData = {
+    defaultWindowStart: '10:00',
+    days: {
+      [sixDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:05', lunch: '12:15', dinner: '17:30' },
+      },
+      [fiveDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '09:30', lunch: '12:10', dinner: '17:40' },
+      },
+      [threeDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:20', lunch: '12:30', dinner: '17:40' },
+      },
+      [twoDaysAgo]: {
+        windowStart: '11:00',
+        meals: { breakfast: '11:30', lunch: '13:10', dinner: '17:50' },
+      },
+      [yesterday]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:15', lunch: '12:40', dinner: '17:35' },
+      },
+      [today]: {
+        windowStart: '10:00',
+        meals: { breakfast: '09:40', lunch: '12:25' },
+      },
+    },
+  };
+  // 浅色示例：今天三餐均在窗口内；近 7 天 5 天达标、1 天未达标、1 天未记录
+  const lightDietData = {
+    defaultWindowStart: '10:00',
+    days: {
+      [fiveDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '09:30', lunch: '12:10', dinner: '17:40' },
+      },
+      [fourDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:05', lunch: '12:30', dinner: '17:45' },
+      },
+      [threeDaysAgo]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:20', lunch: '12:30', dinner: '17:40' },
+      },
+      [twoDaysAgo]: {
+        windowStart: '11:00',
+        meals: { breakfast: '11:30', lunch: '13:10', dinner: '17:50' },
+      },
+      [yesterday]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:15', lunch: '12:40', dinner: '17:35' },
+      },
+      [today]: {
+        windowStart: '10:00',
+        meals: { breakfast: '10:15', lunch: '12:40', dinner: '17:35' },
+      },
+    },
+  };
+
+  await seedDiet(darkDietData);
+  await reloadToTodayHome();
+  await openDietTab();
+  await page.waitForTimeout(300);
+  assert((await dietTab.getAttribute('aria-selected')) === 'true', '点击后应选中饮食栏目');
+  assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
+  const todayDietDateText = (await page.getByTestId('diet-date-label').textContent()) ?? '';
+  assert(
+    todayDietDateText.includes(`${Number(today.slice(5, 7))}月${Number(today.slice(8, 10))}日`),
+    `饮食页默认应显示今天日期，实际为 ${todayDietDateText}`,
+  );
+  assert(await page.getByTestId('diet-date-today').isVisible(), '今天应显示“今天”标签');
+  assert(
+    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) === 'true',
+    '今天时后一天按钮应禁用',
+  );
+
+  assert((await page.getByTestId('diet-window-start').textContent()) === '10:00', '默认窗口开始应为 10:00');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '18:00', '默认窗口结束应为 18:00');
+  assert(
+    !((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('次日结束'),
+    '10:00–18:00 窗口不应标注次日结束',
+  );
+  assert(
+    (await page.locator('[data-testid^="diet-timeline-segment-"]').count()) === 1,
+    '非跨天窗口时间轴应为一段',
+  );
+  assert(
+    ((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('禁食 16 小时') &&
+      ((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('进食 8 小时'),
+    '进食窗口卡片应显示禁食 16 小时与进食 8 小时',
+  );
+
+  assert(
+    (await page.getByTestId('diet-meal-summary').textContent()) === '1 / 2 在窗口内',
+    '今天应汇总为 1 / 2 在窗口内',
+  );
+  assert((await page.getByTestId('diet-meal-time-breakfast').textContent()) === '09:40', '早餐时间应为 09:40');
+  assert(
+    ((await page.getByTestId('diet-meal-status-breakfast').textContent()) ?? '') === '窗口外',
+    '09:40 早餐应判定为窗口外',
+  );
+  assert((await page.getByTestId('diet-meal-time-lunch').textContent()) === '12:25', '午餐时间应为 12:25');
+  assert(
+    ((await page.getByTestId('diet-meal-status-lunch').textContent()) ?? '') === '窗口内',
+    '12:25 午餐应判定为窗口内',
+  );
+  assert((await page.getByTestId('diet-meal-time-dinner').textContent()) === '未记录', '晚餐应未记录');
+  assert(
+    ((await page.getByTestId('diet-meal-status-dinner').textContent()) ?? '') === '记录',
+    '未记录餐次应显示记录入口',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-meal-status-breakfast').getByText('窗口外'), 'color')) ===
+      'rgb(240, 179, 94)',
+    '深色模式窗口外状态应使用琥珀色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-meal-status-lunch').getByText('窗口内'), 'color')) ===
+      'rgb(88, 214, 141)',
+    '深色模式窗口内状态应使用强调绿色',
+  );
+
+  assert((await page.getByTestId('diet-week-summary').textContent()) === '达标 4 天', '近 7 天应达标 4 天');
+  const weekStatus = {
+    [sixDaysAgo]: '达标',
+    [fiveDaysAgo]: '未达标',
+    [fourDaysAgo]: '未记录',
+    [threeDaysAgo]: '达标',
+    [twoDaysAgo]: '达标',
+    [yesterday]: '达标',
+    [today]: '未达标',
+  };
+  for (const [dateKey, label] of Object.entries(weekStatus)) {
+    const dayCell = page.getByTestId(`diet-week-day-${dateKey}`);
+    await dayCell.waitFor({ state: 'visible' });
+    assert(
+      ((await dayCell.getAttribute('aria-label')) ?? '').includes(label),
+      `${dateKey} 的周状态应为${label}`,
+    );
+  }
+  const oldestWeekBox = await page.getByTestId(`diet-week-day-${sixDaysAgo}`).boundingBox();
+  const newestWeekBox = await page.getByTestId(`diet-week-day-${today}`).boundingBox();
+  assert(
+    oldestWeekBox !== null && newestWeekBox !== null && oldestWeekBox.x < newestWeekBox.x,
+    '近 7 天应从旧到新排列',
+  );
+  assert(
+    ((await page.getByTestId(`diet-week-dot-${yesterday}`).textContent()) ?? '') === '✓',
+    '达标日应显示绿勾',
+  );
+  assert(
+    ((await page.getByTestId(`diet-week-dot-${today}`).textContent()) ?? '') === '!',
+    '未达标日应显示感叹号',
+  );
+  assert(
+    ((await page.getByTestId(`diet-week-dot-${fourDaysAgo}`).textContent()) ?? '') === '',
+    '未记录日应显示空心圆',
+  );
+
+  // 日期切换：前后箭头、未来禁用、点击近 7 天跳转并保留历史日期自定义窗口
+  await page.getByTestId('diet-date-prev').click();
+  assert((await page.getByTestId('diet-date-today').count()) === 0, '切换到历史日期后不应显示“今天”标签');
+  assert(
+    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) !== 'true',
+    '历史日期应可返回后一天',
+  );
+  await waitForDietText('diet-meal-summary', '3 / 3 在窗口内');
+  await page.getByTestId('diet-date-next').click();
+  await waitForDietText('diet-date-label', todayDietDateText);
+  assert(await page.getByTestId('diet-date-today').isVisible(), '回到今天应显示“今天”标签');
+  assert(
+    (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) === 'true',
+    '回到今天后后一天按钮应再次禁用',
+  );
+  await page.getByTestId(`diet-week-day-${twoDaysAgo}`).click();
+  await waitForDietText('diet-window-start', '11:00');
+  assert(
+    (await page.getByTestId('diet-window-end').textContent()) === '19:00',
+    '历史日期自定义窗口 11:00 应在 19:00 结束',
+  );
+  await page.getByTestId(`diet-week-day-${today}`).click();
+  await waitForDietText('diet-window-start', '10:00');
+
+  // 时间记录弹层：预填已有时间、±15 分钟、窗口内外实时切换、设为现在、取消不保存、清除不回退主页打卡
+  await page.getByTestId('diet-meal-breakfast').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  await page.waitForTimeout(280);
+  assert((await page.getByTestId('diet-time-title').textContent()) === '修改早餐时间', '已有记录应显示修改标题');
+  assert((await page.getByTestId('diet-time-value').textContent()) === '09:40', '弹层应预填已有早餐时间 09:40');
+  assert(
+    ((await page.getByTestId('diet-time-status').textContent()) ?? '') === '窗口外',
+    '弹层应实时显示 09:40 在窗口外',
+  );
+  assert(
+    (await page.getByTestId('diet-time-window').textContent()) === '窗口 10:00 – 18:00',
+    '弹层应显示当天窗口范围',
+  );
+  assert(await page.getByTestId('diet-time-clear').isVisible(), '已有记录时应显示清除按钮');
+  await page.getByTestId('diet-time-plus').click();
+  await page.getByTestId('diet-time-plus').click();
+  assert((await page.getByTestId('diet-time-value').textContent()) === '10:10', '09:40 加两次 15 分钟应为 10:10');
+  assert(
+    ((await page.getByTestId('diet-time-status').textContent()) ?? '') === '窗口内',
+    '10:10 应实时切换为窗口内',
+  );
+  await page.getByTestId('diet-time-minus').click();
+  assert((await page.getByTestId('diet-time-value').textContent()) === '09:55', '10:10 减 15 分钟应为 09:55');
+  assert(
+    ((await page.getByTestId('diet-time-status').textContent()) ?? '') === '窗口外',
+    '09:55 应实时切换回窗口外',
+  );
+  await page.getByTestId('diet-time-now').click();
+  const nowTimeText = (await page.getByTestId('diet-time-value').textContent()) ?? '';
+  const nowMatches = await page.evaluate((value) => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return [-1, 0, 1].some((offset) => {
+      const t = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        now.getHours(),
+        now.getMinutes() + offset,
+      );
+      return `${pad(t.getHours())}:${pad(t.getMinutes())}` === value;
+    });
+  }, nowTimeText);
+  assert(nowMatches, `“设为现在”应填入当前时间，实际为 ${nowTimeText}`);
+  await page.getByTestId('diet-time-cancel').click();
+  await closeDietSheet();
+  assert((await page.getByTestId('diet-meal-time-breakfast').textContent()) === '09:40', '取消后早餐时间不应改变');
+  assert(
+    (await page.getByTestId('diet-meal-summary').textContent()) === '1 / 2 在窗口内',
+    '取消后三餐汇总不应改变',
+  );
+
+  await page.getByTestId('diet-meal-breakfast').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  assert((await page.getByTestId('diet-time-value').textContent()) === '09:40', '重新打开弹层应回到原早餐时间');
+  await page.getByTestId('diet-time-clear').click();
+  await closeDietSheet();
+  await waitForDietText('diet-meal-time-breakfast', '未记录');
+  assert(
+    ((await page.getByTestId('diet-meal-status-breakfast').textContent()) ?? '') === '记录',
+    '清除早餐后应恢复记录入口',
+  );
+  assert(
+    (await page.getByTestId('diet-meal-summary').textContent()) === '1 / 1 在窗口内',
+    '清除早餐后应汇总为 1 / 1 在窗口内',
+  );
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'breakfast')) === '✓', '清除饮食早餐不应取消主页早餐打卡');
+  await openDietTab();
+  await page.waitForFunction(
+    ({ key, dateKey }) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      const day = stored.days?.[dateKey];
+      return (
+        stored.defaultWindowStart === '10:00' &&
+        day?.meals?.lunch === '12:25' &&
+        day?.meals?.breakfast === undefined &&
+        day?.meals?.dinner === undefined
+      );
+    },
+    { key: 'qoder:diet:v1', dateKey: today },
+    { timeout: 3000 },
+  );
+  await reloadToTodayHome();
+  await openDietTab();
+  await waitForDietText('diet-meal-time-lunch', '12:25');
+  assert((await page.getByTestId('diet-meal-time-breakfast').textContent()) === '未记录', '刷新后清除的早餐应保持未记录');
+  assert((await page.getByTestId('diet-meal-summary').textContent()) === '1 / 1 在窗口内', '刷新后三餐汇总应保持');
+
+  // 主页三餐单向同步：保存晚餐自动勾选主页，清除饮食记录不取消主页打卡
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'dinner')) === '✓', '同步测试前主页晚餐应已打卡');
+  await cell(today, 'dinner').click();
+  await waitForCellText(today, 'dinner', '');
+  await openDietTab();
+  await page.getByTestId('diet-meal-dinner').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  assert((await page.getByTestId('diet-time-title').textContent()) === '记录晚餐', '未记录餐次应显示“记录晚餐”');
+  assert((await page.getByTestId('diet-time-clear').count()) === 0, '未记录餐次不应显示清除按钮');
+  await page.getByTestId('diet-time-save').click();
+  await closeDietSheet();
+  await page.waitForFunction(
+    (id) => {
+      const text = document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
+      return text !== '未记录' && /^\d{2}:\d{2}$/.test(text);
+    },
+    'diet-meal-time-dinner',
+    { timeout: 3000 },
+  );
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  await waitForCellText(today, 'dinner', '✓');
+  await openDietTab();
+  await page.getByTestId('diet-meal-dinner').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  assert((await page.getByTestId('diet-time-title').textContent()) === '修改晚餐时间', '已保存晚餐应显示修改标题');
+  await page.getByTestId('diet-time-clear').click();
+  await closeDietSheet();
+  await waitForDietText('diet-meal-time-dinner', '未记录');
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await cellText(today, 'dinner')) === '✓', '清除饮食晚餐不应取消主页晚餐打卡');
+  await openDietTab();
+
+  // 窗口记忆与跨午夜：新日期/无记录日期使用上次开始时间，历史有记录日期保留当天窗口；20:00 跨到次日 04:00
+  await page.getByTestId('diet-window-plus').click();
+  await waitForDietText('diet-window-start', '10:30');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '18:30', '窗口 10:30 开始应在 18:30 结束');
+  await page.waitForFunction(
+    ({ key, dateKey }) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      return stored.defaultWindowStart === '10:30' && stored.days?.[dateKey]?.windowStart === '10:30';
+    },
+    { key: 'qoder:diet:v1', dateKey: today },
+    { timeout: 3000 },
+  );
+  await page.getByTestId(`diet-week-day-${yesterday}`).click();
+  await waitForDietText('diet-window-start', '10:00');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '18:00', '历史日期应保留当天的 10:00–18:00 窗口');
+  await page.getByTestId(`diet-week-day-${fourDaysAgo}`).click();
+  await waitForDietText('diet-window-start', '10:30');
+  assert((await page.getByTestId('diet-meal-summary').textContent()) === '尚未记录', '无记录日期应显示“尚未记录”');
+  await page.getByTestId(`diet-week-day-${today}`).click();
+  await waitForDietText('diet-window-start', '10:30');
+  for (let index = 0; index < 19; index += 1) {
+    await page.getByTestId('diet-window-plus').click();
+  }
+  await waitForDietText('diet-window-start', '20:00');
+  assert((await page.getByTestId('diet-window-end').textContent()) === '04:00', '窗口 20:00 开始应在次日 04:00 结束');
+  assert(
+    ((await page.getByTestId('diet-window-card').textContent()) ?? '').includes('次日结束'),
+    '跨天窗口应标注“次日结束”',
+  );
+  assert(
+    (await page.locator('[data-testid^="diet-timeline-segment-"]').count()) === 2,
+    '跨天窗口时间轴应拆成两段',
+  );
+  await page.getByTestId('diet-meal-lunch').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  assert(
+    (await page.getByTestId('diet-time-window').textContent()) === '窗口 20:00 – 次日 04:00',
+    '时间弹层应显示跨天窗口范围',
+  );
+  assert(
+    ((await page.getByTestId('diet-time-status').textContent()) ?? '') === '窗口外',
+    '12:25 午餐在 20:00–04:00 窗口外',
+  );
+  await page.getByTestId('diet-time-cancel').click();
+  await closeDietSheet();
+
+  // 饮食深浅模式截图
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await seedDiet(darkDietData);
+  await reloadToTodayHome();
+  await openDietTab();
+  await page.waitForTimeout(350);
+  assert(
+    (await styleOf(page.getByTestId('diet-window-card'), 'background-color')) === 'rgb(20, 28, 23)',
+    '深色模式饮食卡片应使用深色表面色',
+  );
+  await page.screenshot({ path: path.join(outDir, '14-diet-dark.png') });
+  await page.getByTestId('diet-meal-breakfast').click();
+  await dietSheet.waitFor({ state: 'visible' });
+  await page.waitForTimeout(350);
+  assert(
+    (await styleOf(dietSheet, 'background-color')) === 'rgb(20, 28, 23)',
+    '深色模式时间面板应使用深色表面色',
+  );
+  await page.screenshot({ path: path.join(outDir, '15-diet-time-sheet.png') });
+  await page.getByTestId('diet-time-cancel').click();
+  await closeDietSheet();
+
+  await seedDiet(lightDietData);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await reloadToTodayHome();
+  await openDietTab();
+  await page.waitForTimeout(350);
+  assert(
+    (await styleOf(page.getByTestId('diet-window-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式饮食卡片应为白色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-date-label'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式饮食日期标题应为黑色',
+  );
+  assert(
+    (await page.getByTestId('diet-meal-summary').textContent()) === '3 / 3 在窗口内',
+    '浅色示例数据三餐应均在窗口内',
+  );
+  assert((await page.getByTestId('diet-week-summary').textContent()) === '达标 5 天', '浅色示例数据应达标 5 天');
+  assert(
+    (await styleOf(page.getByTestId('diet-meal-status-lunch').getByText('窗口内'), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式窗口内状态应为深绿色',
+  );
+  await page.screenshot({ path: path.join(outDir, '16-diet-light.png') });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(200);
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
+  console.log(
+    '✓ 饮食栏目：16+8 窗口步进与跨午夜、三餐状态、时间弹层、近 7 天、主页单向同步、持久化与深浅模式截图正常',
+  );
+
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForTimeout(250);
@@ -1067,6 +1526,38 @@ try {
     '跨天场景初始今日体重应为 152.6',
   );
 
+  const clockDietTab = clockPage.getByTestId('tab-diet');
+  await clockDietTab.click();
+  await clockPage.getByTestId('diet-screen').waitFor({ state: 'visible' });
+  assert(
+    ((await clockPage.getByTestId('diet-date-label').textContent()) ?? '').includes('12月29日'),
+    '跨天场景第一天饮食页应默认显示 12月29日',
+  );
+  assert(
+    (await clockPage.getByTestId('diet-date-today').isVisible()),
+    '跨天场景第一天饮食页应显示“今天”标签',
+  );
+  assert(
+    (await clockPage.getByTestId('diet-window-start').textContent()) === '10:00',
+    '新设备饮食窗口应默认从 10:00 开始',
+  );
+  await clockPage.getByTestId('diet-window-plus').click();
+  await clockPage.waitForFunction(
+    () => document.querySelector('[data-testid="diet-window-start"]')?.textContent === '10:30',
+    undefined,
+    { timeout: 3000 },
+  );
+  await clockPage.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:diet:v1');
+      if (!raw) return false;
+      const stored = JSON.parse(raw);
+      return stored.defaultWindowStart === '10:30';
+    },
+    undefined,
+    { timeout: 3000 },
+  );
+
   await clockCalcTab.click();
   await clockPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   await scrollCardToTopOn(clockPage, 'bmi-card', 420);
@@ -1132,8 +1623,25 @@ try {
     (await clockPage.getByTestId('bmi-value').textContent()) === '26.6',
     '168.5cm/151.2斤应为 BMI 26.6',
   );
+
+  // 跨过零点后饮食页自动跟随到新的一天，并沿用上次使用的窗口开始时间
+  await clockDietTab.click();
+  await clockPage.getByTestId('diet-screen').waitFor({ state: 'visible' });
+  await clockPage.waitForFunction(
+    () => (document.querySelector('[data-testid="diet-date-label"]')?.textContent ?? '').includes('12月30日'),
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await clockPage.getByTestId('diet-date-today').isVisible()),
+    '跨过零点后饮食页应自动停留在新的一天',
+  );
+  assert(
+    (await clockPage.getByTestId('diet-window-start').textContent()) === '10:30',
+    '新日期饮食窗口应沿用上次使用的开始时间 10:30',
+  );
   await clockContext.close();
-  console.log('✓ 身高持久化与次日主页录入后手动体重自动同步正常');
+  console.log('✓ 身高持久化与次日主页录入后手动体重自动同步正常，饮食页跨天自动进入新一天并沿用窗口开始时间');
 
   // 12. 减弱动效：系统开启“减弱动态效果”时，打卡与体重弹窗仍正常完成
   const reducedContext = await browser.newContext({
@@ -1167,8 +1675,22 @@ try {
     `cell-${today}-weight`,
     { timeout: 3000 },
   );
+  await reducedPage.getByTestId('tab-diet').click();
+  await reducedPage.getByTestId('diet-screen').waitFor({ state: 'visible' });
+  await reducedPage.getByTestId('diet-meal-breakfast').click();
+  await reducedPage.getByTestId('diet-time-sheet').waitFor({ state: 'visible' });
+  await reducedPage.getByTestId('diet-time-save').click();
+  await reducedPage.getByTestId('diet-time-sheet').waitFor({ state: 'hidden', timeout: 3000 });
+  await reducedPage.waitForFunction(
+    (id) => {
+      const text = document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
+      return text !== '未记录' && /^\d{2}:\d{2}$/.test(text);
+    },
+    'diet-meal-time-breakfast',
+    { timeout: 3000 },
+  );
   await reducedContext.close();
-  console.log('✓ 减弱动效模式下打卡与体重弹窗正常');
+  console.log('✓ 减弱动效模式下打卡、体重弹窗与饮食时间弹层正常');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');

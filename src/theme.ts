@@ -61,3 +61,12 @@ export function resolveThemeMode(scheme: string | null | undefined): ThemeMode {
 export function getThemeColors(mode: ThemeMode): ThemeColors {
   return mode === 'light' ? lightColors : darkColors;
 }
+
+// 将 6 位十六进制主题色转为带透明度的 8 位色值，用于状态标签的浅色底
+export function withAlpha(hexColor: string, alpha: number): string {
+  const clamped = Math.min(1, Math.max(0, alpha));
+  const suffix = Math.round(clamped * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return `${hexColor}${suffix}`;
+}

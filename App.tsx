@@ -1,4 +1,4 @@
-// 应用入口模块：加载本地记录与主页日期范围，维护“今天”滚动更新，组合主页打卡表格与日期范围入口、计算栏目（体重趋势、每日营养素与 BMI 计算）与弹窗。
+// 应用入口模块：加载本地记录、主页日期范围与饮食记录，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,8 @@ import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
 import { DateRangeBar } from './src/components/DateRangeBar';
 import { DateRangeModal } from './src/components/DateRangeModal';
+import { DietScreen } from './src/components/DietScreen';
+import { DietTimeModal } from './src/components/DietTimeModal';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import { RECENT_DAYS } from './src/config';
@@ -17,6 +19,16 @@ import {
   type DateRangeSelection,
 } from './src/dateRange';
 import {
+  EMPTY_DIET_DATA,
+  getDayWindowStart,
+  markHomeMealEaten,
+  setDietMealTime,
+  setDietWindowStart,
+  shiftWindowStart,
+  type DietData,
+  type DietMeal,
+} from './src/diet';
+import {
   type CheckField,
   type RecordsMap,
   buildRecentDateKeys,
@@ -25,7 +37,14 @@ import {
   todayKey,
   toggleCheck,
 } from './src/records';
-import { loadHomeRange, loadRecords, saveHomeRange, saveRecords } from './src/storage';
+import {
+  loadDietData,
+  loadHomeRange,
+  loadRecords,
+  saveDietData,
+  saveHomeRange,
+  saveRecords,
+} from './src/storage';
 import type { ThemeColors } from './src/theme';
 import { useTheme } from './src/useTheme';
 
@@ -38,9 +57,14 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [range, setRange] = useState<DateRangeSelection>(DEFAULT_HOME_RANGE);
   const [rangeModalVisible, setRangeModalVisible] = useState(false);
+  const [dietData, setDietData] = useState<DietData>(EMPTY_DIET_DATA);
+  const [dietDate, setDietDate] = useState(today);
+  const [dietModal, setDietModal] = useState<{ dateKey: string; meal: DietMeal } | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const loadedRef = useRef(false);
+  const dietLoadedRef = useRef(false);
   const rangeTouchedRef = useRef(false);
+  const prevTodayRef = useRef(today);
 
   const dateKeys = useMemo(
     () => resolveHomeDateKeys(range, today, records),
@@ -78,6 +102,24 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    loadDietData().then((stored) => {
+      if (cancelled) return;
+      dietLoadedRef.current = true;
+      setDietData(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (dietLoadedRef.current) {
+      void saveDietData(dietData);
+    }
+  }, [dietData]);
+
+  useEffect(() => {
+    let cancelled = false;
     loadHomeRange().then((stored) => {
       if (cancelled || rangeTouchedRef.current) return;
       setRange(stored);
@@ -112,6 +154,14 @@ export default function App() {
     };
   }, []);
 
+  // 跨过零点时若仍停留在“今天”，饮食页自动跟随到新的一天；查看历史日期时保持不变
+  useEffect(() => {
+    const prevToday = prevTodayRef.current;
+    if (prevToday === today) return;
+    prevTodayRef.current = today;
+    setDietDate((prev) => (prev === prevToday ? today : prev));
+  }, [today]);
+
   // 键盘弹出时隐藏底部栏目栏，把高度让给输入区域
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -139,6 +189,55 @@ export default function App() {
     setRangeModalVisible(false);
   }, []);
 
+  const handleDietChangeDate = useCallback(
+    (nextDateKey: string) => {
+      if (nextDateKey > today) return;
+      setDietDate(nextDateKey);
+    },
+    [today],
+  );
+
+  const handleStepDietWindowStart = useCallback(
+    (deltaSteps: number) => {
+      setDietData((prev) =>
+        setDietWindowStart(
+          prev,
+          dietDate,
+          shiftWindowStart(getDayWindowStart(prev, dietDate), deltaSteps),
+        ),
+      );
+    },
+    [dietDate],
+  );
+
+  const handlePressDietMeal = useCallback(
+    (meal: DietMeal) => {
+      setDietModal({ dateKey: dietDate, meal });
+    },
+    [dietDate],
+  );
+
+  const closeDietModal = useCallback(() => setDietModal(null), []);
+
+  // 保存餐次只勾选主页对应三餐，清除饮食记录不回退主页已有打卡
+  const handleSaveDietMealTime = useCallback(
+    (time: string) => {
+      if (!dietModal) return;
+      const { dateKey, meal } = dietModal;
+      setDietData((prev) => setDietMealTime(prev, dateKey, meal, time));
+      setRecords((prev) => markHomeMealEaten(prev, dateKey, meal));
+      setDietModal(null);
+    },
+    [dietModal],
+  );
+
+  const handleClearDietMealTime = useCallback(() => {
+    if (!dietModal) return;
+    const { dateKey, meal } = dietModal;
+    setDietData((prev) => setDietMealTime(prev, dateKey, meal, null));
+    setDietModal(null);
+  }, [dietModal]);
+
   return (
     <SafeAreaProvider>
       <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
@@ -146,7 +245,7 @@ export default function App() {
         <KeyboardAvoidingView
           style={styles.content}
           behavior="padding"
-          enabled={editingDate === null && !rangeModalVisible}
+          enabled={editingDate === null && !rangeModalVisible && dietModal === null}
         >
           <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
             <RecordTable
@@ -158,6 +257,16 @@ export default function App() {
               onEditWeight={setEditingDate}
             />
             <DateRangeBar selection={range} onPress={() => setRangeModalVisible(true)} />
+          </View>
+          <View style={[styles.page, activeTab !== 'diet' && styles.hidden]}>
+            <DietScreen
+              data={dietData}
+              dateKey={dietDate}
+              today={today}
+              onChangeDate={handleDietChangeDate}
+              onStepWindowStart={handleStepDietWindowStart}
+              onPressMeal={handlePressDietMeal}
+            />
           </View>
           <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
             <CalcScreen
@@ -176,6 +285,17 @@ export default function App() {
             records={records}
             onCancel={closeRangeModal}
             onApply={applyRange}
+          />
+        ) : null}
+        {dietModal !== null ? (
+          <DietTimeModal
+            key={`${dietModal.dateKey}:${dietModal.meal}`}
+            meal={dietModal.meal}
+            windowStart={getDayWindowStart(dietData, dietModal.dateKey)}
+            initialTime={dietData.days[dietModal.dateKey]?.meals[dietModal.meal]}
+            onCancel={closeDietModal}
+            onSave={handleSaveDietMealTime}
+            onClear={handleClearDietMealTime}
           />
         ) : null}
         {editingDate !== null ? (
