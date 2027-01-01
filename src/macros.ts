@@ -1,4 +1,4 @@
-// 营养素领域模块：每公斤体重目标克数校验、每日蛋白质/碳水/脂肪摄入量计算与格式化；不负责界面或记录存储。
+// 营养素领域模块：每公斤体重目标克数校验、每日蛋白质/碳水/脂肪摄入量计算、格式化与常见食物换算；不负责界面或记录存储。
 
 export type MacroKey = 'protein' | 'carbs' | 'fat';
 
@@ -53,4 +53,36 @@ export function formatKg(weightKg: number): string {
 
 export function formatPerKg(value: number): string {
   return String(Math.round(value * 100) / 100);
+}
+
+export type MacroEquivalent = {
+  food: string;
+  unit: string;
+  nutrientGramsPerUnit: number;
+};
+
+// 常见食物换算基准：1 个鸡蛋约 6 g 蛋白质、1 碗米饭（约 150 g 熟米饭）约 39 g 碳水、1 汤匙食用油约 10 g 脂肪
+export const MACRO_EQUIVALENTS: Record<MacroKey, MacroEquivalent> = {
+  protein: { food: '鸡蛋', unit: '个', nutrientGramsPerUnit: 6 },
+  carbs: { food: '米饭', unit: '碗', nutrientGramsPerUnit: 39 },
+  fat: { food: '食用油', unit: '汤匙', nutrientGramsPerUnit: 10 },
+};
+
+export function calculateEquivalentCount(nutrientGrams: number, key: MacroKey): number {
+  return nutrientGrams / MACRO_EQUIVALENTS[key].nutrientGramsPerUnit;
+}
+
+// 换算份数保留一位小数；0 显示 0，正数不足 0.05 份时显示“不足 0.1”
+export function formatFoodEquivalent(nutrientGrams: number, key: MacroKey): string {
+  const { food, unit } = MACRO_EQUIVALENTS[key];
+  const count = calculateEquivalentCount(nutrientGrams, key);
+  if (count <= 0) return `0 ${unit}${food}`;
+  const tenths = Math.round((count + Number.EPSILON) * 10);
+  if (tenths <= 0) return `不足 0.1 ${unit}${food}`;
+  return `≈ ${(tenths / 10).toFixed(1)} ${unit}${food}`;
+}
+
+export function formatEquivalentBasis(key: MacroKey): string {
+  const { unit, nutrientGramsPerUnit } = MACRO_EQUIVALENTS[key];
+  return `${nutrientGramsPerUnit} g/${unit}`;
 }

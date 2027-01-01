@@ -1,4 +1,4 @@
-// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量，并自动保存上次合法目标输入；不修改打卡记录。
+// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量并换算为常见食物份数，自动保存上次合法目标输入；不修改打卡记录。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,6 +10,8 @@ import {
   type MacroKey,
   type MacroRates,
   calculateDailyMacros,
+  formatEquivalentBasis,
+  formatFoodEquivalent,
   formatGrams,
   formatKg,
   formatPerKg,
@@ -203,8 +205,14 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
           {MACRO_KEYS.map((key) => (
             <View key={key} testID={`macro-${key}`} style={styles.macroRow}>
               <View style={styles.macroLeft}>
-                <Text style={styles.macroLabel}>{MACRO_LABELS[key]}</Text>
-                <Text style={styles.macroRate}>每公斤 {formatPerKg(rates[key])} g</Text>
+                <View style={styles.macroHeader}>
+                  <Text style={styles.macroLabel}>{MACRO_LABELS[key]}</Text>
+                  <Text style={styles.macroRate}>每公斤 {formatPerKg(rates[key])} g</Text>
+                </View>
+                <Text testID={`macro-${key}-equivalent`} style={styles.macroEquivalent}>
+                  {formatFoodEquivalent(macros[key], key)}
+                  <Text style={styles.macroEquivalentBasis}>（{formatEquivalentBasis(key)}）</Text>
+                </Text>
               </View>
               <Text style={styles.macroGrams}>
                 {formatGrams(macros[key])}
@@ -353,15 +361,21 @@ function createStyles(colors: ThemeColors) {
       color: colors.textMuted,
     },
     macroRow: {
-      minHeight: 40,
+      minHeight: 52,
+      paddingVertical: 6,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 8,
     },
     macroLeft: {
+      flex: 1,
+      flexShrink: 1,
+    },
+    macroHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      flexShrink: 1,
+      flexWrap: 'wrap',
       gap: 8,
     },
     macroLabel: {
@@ -373,6 +387,18 @@ function createStyles(colors: ThemeColors) {
       fontSize: 12,
       color: colors.textMuted,
       fontVariant: ['tabular-nums'],
+    },
+    macroEquivalent: {
+      marginTop: 3,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '500',
+      color: colors.accent,
+      fontVariant: ['tabular-nums'],
+    },
+    macroEquivalentBasis: {
+      fontWeight: '400',
+      color: colors.textMuted,
     },
     macroGrams: {
       fontSize: 20,

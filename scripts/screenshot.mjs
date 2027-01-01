@@ -503,7 +503,9 @@ try {
   assert((await page.getByTestId('bmi-height-input').inputValue()) === '180', '切换栏目后应保留计算输入');
   console.log('✓ BMI 计算直接实时显示结果、自动带入最新体重、输入校验与栏目切换正常');
 
-  // 8. 每日营养素：自动读取今日体重，按每公斤目标克数实时计算蛋白质、碳水与脂肪
+  // 8. 每日营养素：自动读取今日体重，按每公斤目标克数实时计算蛋白质、碳水与脂肪，并换算常见食物份数
+  const macroEquivalentText = async (key) =>
+    ((await page.getByTestId(`macro-${key}-equivalent`).textContent()) ?? '').trim();
   const macroWeightText = (await page.getByTestId('macro-today-weight').textContent()) ?? '';
   assert(
     macroWeightText.includes(today.slice(5)) &&
@@ -526,20 +528,41 @@ try {
     ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
     '152.6 斤 × 0.6 g/kg 脂肪应为 45.8 g',
   );
+  assert(
+    (await macroEquivalentText('protein')) === '≈ 6.4 个鸡蛋（6 g/个）',
+    '38.2 g 蛋白质按每个 6 g 应换算为约 6.4 个鸡蛋',
+  );
+  assert(
+    (await macroEquivalentText('carbs')) === '≈ 1.6 碗米饭（39 g/碗）',
+    '61.0 g 碳水按每碗 39 g 应换算为约 1.6 碗米饭',
+  );
+  assert(
+    (await macroEquivalentText('fat')) === '≈ 4.6 汤匙食用油（10 g/汤匙）',
+    '45.8 g 脂肪按每汤匙 10 g 应换算为约 4.6 汤匙食用油',
+  );
 
   await page.getByTestId('macro-carbs-input').fill('1');
   assert(
     ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('76.3'),
     '碳水改为 1 g/kg 后应实时更新为 76.3 g',
   );
+  assert(
+    (await macroEquivalentText('carbs')) === '≈ 2.0 碗米饭（39 g/碗）',
+    '碳水改为 1 g/kg 后食物换算应实时更新为约 2.0 碗米饭',
+  );
   await page.getByTestId('macro-carbs-input').fill('25');
   await page.getByText('请输入 0 - 20 之间的每公斤克数，可保留两位小数').waitFor();
   assert((await page.getByTestId('macro-result').count()) === 0, '目标克数无效时不应展示营养素结果');
+  assert((await page.getByTestId('macro-protein-equivalent').count()) === 0, '目标克数无效时不应展示食物换算');
   await page.getByTestId('macro-carbs-input').fill('0.8');
   await page.getByTestId('macro-result').waitFor({ state: 'visible' });
   assert(
     ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('61.0'),
     '恢复 0.8 g/kg 后碳水应恢复为 61.0 g',
+  );
+  assert(
+    (await macroEquivalentText('carbs')) === '≈ 1.6 碗米饭（39 g/碗）',
+    '恢复 0.8 g/kg 后碳水食物换算应恢复为约 1.6 碗米饭',
   );
 
   await page.evaluate(() => {
@@ -626,6 +649,12 @@ try {
       ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('38.2'),
     '刷新恢复 0.8 / 1.2 / 0.5 g/kg 后应按 152.6 斤计算为 61.0 / 91.6 / 38.2 g',
   );
+  assert(
+    (await macroEquivalentText('protein')) === '≈ 10.2 个鸡蛋（6 g/个）' &&
+      (await macroEquivalentText('carbs')) === '≈ 2.3 碗米饭（39 g/碗）' &&
+      (await macroEquivalentText('fat')) === '≈ 3.8 汤匙食用油（10 g/汤匙）',
+    '刷新恢复目标后食物换算应同步更新为约 10.2 个鸡蛋、2.3 碗米饭与 3.8 汤匙食用油',
+  );
   // 非法输入不覆盖已保存值；清空脂肪后移除对应字段并在刷新后恢复默认 0.6
   await page.getByTestId('macro-protein-input').fill('25');
   await page.getByTestId('macro-fat-input').fill('');
@@ -668,6 +697,10 @@ try {
     ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
     '清空脂肪恢复默认 0.6 g/kg 后应为 45.8 g',
   );
+  assert(
+    (await macroEquivalentText('fat')) === '≈ 4.6 汤匙食用油（10 g/汤匙）',
+    '清空脂肪恢复默认 0.6 g/kg 后食物换算应恢复为约 4.6 汤匙食用油',
+  );
   // 还原默认目标，供后续浅色截图展示默认值
   await page.getByTestId('macro-protein-input').fill('0.5');
   await page.getByTestId('macro-carbs-input').fill('0.8');
@@ -681,7 +714,7 @@ try {
     undefined,
     { timeout: 3000 },
   );
-  console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
+  console.log('✓ 每日营养素自动读取今日体重、实时计算、食物换算、输入校验与缺失提示正常');
   console.log('✓ 营养素三个手动输入值刷新后全部保留，非法输入不覆盖，清空恢复默认');
 
   // 9. 体重趋势：按时间范围汇总体重并绘制折线图，切换范围不修改记录
