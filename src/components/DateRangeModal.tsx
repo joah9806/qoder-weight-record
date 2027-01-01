@@ -1,4 +1,4 @@
-// 日期范围设置面板：以底部弹出面板统一提供快捷范围、最近天数调整与自定义起止日期日历；只提交选择，不读写存储。
+// 日期范围设置面板：主页与饮食概览共用，以底部弹出面板统一提供快捷范围、最近天数调整与自定义起止日期日历；只提交选择，不读写存储。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -37,14 +37,14 @@ import {
   usePressScaleValue,
   useReduceMotion,
 } from '../motion';
-import type { RecordsMap } from '../records';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 
 type DateRangeModalProps = {
   selection: DateRangeSelection;
   today: string;
-  records: RecordsMap;
+  earliestAllDate?: string;
+  testIDPrefix?: string;
   onCancel: () => void;
   onApply: (selection: DateRangeSelection) => void;
 };
@@ -106,7 +106,8 @@ function formatCalendarLabel(dateKey: string): string {
 export function DateRangeModal({
   selection,
   today,
-  records,
+  earliestAllDate,
+  testIDPrefix = 'range',
   onCancel,
   onApply,
 }: DateRangeModalProps) {
@@ -114,7 +115,8 @@ export function DateRangeModal({
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const [initialDraft] = useState(() => createDateRangeDraft(selection, today, records));
+  const [initialDraft] = useState(() => createDateRangeDraft(selection, today, earliestAllDate));
+  const testId = (suffix: string) => `${testIDPrefix}-${suffix}`;
   const [mode, setMode] = useState<DateRangeSelection['mode']>(initialDraft.mode);
   const [daysText, setDaysText] = useState(initialDraft.daysText);
   const [startDate, setStartDate] = useState(initialDraft.startDate);
@@ -327,7 +329,7 @@ export function DateRangeModal({
             accessibilityLabel="关闭日期范围设置"
           />
           <Animated.View
-            testID="range-sheet"
+            testID={testId('sheet')}
             role="dialog"
             aria-modal
             accessibilityViewIsModal
@@ -350,7 +352,7 @@ export function DateRangeModal({
               </Text>
               {pickerTarget ? (
                 <Pressable
-                  testID="range-calendar-back"
+                  testID={testId('calendar-back')}
                   accessibilityRole="button"
                   onPress={() => setPickerTarget(null)}
                   style={({ pressed }) => [styles.backButton, pressed && styles.controlPressed]}
@@ -364,7 +366,7 @@ export function DateRangeModal({
               <>
                 <View style={styles.calendarNav}>
                   <Pressable
-                    testID="range-calendar-prev"
+                    testID={testId('calendar-prev')}
                     accessibilityRole="button"
                     accessibilityLabel="上个月"
                     accessibilityState={{ disabled: !canPrevMonth }}
@@ -378,11 +380,11 @@ export function DateRangeModal({
                   >
                     <Text style={[styles.navText, !canPrevMonth && styles.textDisabled]}>‹</Text>
                   </Pressable>
-                  <Text testID="range-calendar-title" style={styles.calendarTitle}>
+                  <Text testID={testId('calendar-title')} style={styles.calendarTitle}>
                     {calendarMonth.year}年{calendarMonth.month}月
                   </Text>
                   <Pressable
-                    testID="range-calendar-next"
+                    testID={testId('calendar-next')}
                     accessibilityRole="button"
                     accessibilityLabel="下个月"
                     accessibilityState={{ disabled: !canNextMonth }}
@@ -418,7 +420,7 @@ export function DateRangeModal({
                         return (
                           <Pressable
                             key={dateKey}
-                            testID={`range-calendar-day-${dateKey}`}
+                            testID={testId(`calendar-day-${dateKey}`)}
                             accessibilityRole="button"
                             accessibilityLabel={formatCalendarLabel(dateKey)}
                             accessibilityState={{ selected, disabled }}
@@ -460,7 +462,7 @@ export function DateRangeModal({
                   {RANGE_PRESETS.map((preset) => (
                     <PresetButton
                       key={preset.key}
-                      testId={`range-preset-${preset.key}`}
+                      testId={testId(`preset-${preset.key}`)}
                       label={preset.label}
                       selected={activePresetKey === preset.key}
                       reduceMotion={reduceMotion}
@@ -469,7 +471,7 @@ export function DateRangeModal({
                     />
                   ))}
                   <PresetButton
-                    testId="range-preset-all"
+                    testId={testId('preset-all')}
                     label="全部"
                     selected={mode === 'all'}
                     reduceMotion={reduceMotion}
@@ -482,7 +484,7 @@ export function DateRangeModal({
                   <Text style={styles.rowLabel}>最近天数</Text>
                   <View style={styles.stepper}>
                     <Pressable
-                      testID="range-days-minus"
+                      testID={testId('days-minus')}
                       accessibilityRole="button"
                       accessibilityLabel="减少一天"
                       accessibilityState={{ disabled: !canStepDown }}
@@ -499,7 +501,7 @@ export function DateRangeModal({
                     <Animated.View style={[styles.daysInputFrame, { borderColor: daysBorderColor }]}>
                       <TextInput
                         ref={daysInputRef}
-                        testID="range-days-input"
+                        testID={testId('days-input')}
                         style={styles.daysInput}
                         value={daysText}
                         onChangeText={handleDaysChange}
@@ -512,7 +514,7 @@ export function DateRangeModal({
                       />
                     </Animated.View>
                     <Pressable
-                      testID="range-days-plus"
+                      testID={testId('days-plus')}
                       accessibilityRole="button"
                       accessibilityLabel="增加一天"
                       accessibilityState={{ disabled: !canStepUp }}
@@ -533,7 +535,7 @@ export function DateRangeModal({
                 <Text style={styles.sectionLabel}>自定义起止日期</Text>
                 <View style={styles.customRow}>
                   <Pressable
-                    testID="range-start-field"
+                    testID={testId('start-field')}
                     accessibilityRole="button"
                     accessibilityLabel={`开始日期 ${startDate}`}
                     onPress={() => openPicker('start')}
@@ -548,7 +550,7 @@ export function DateRangeModal({
                   </Pressable>
                   <Text style={styles.dateArrow}>至</Text>
                   <Pressable
-                    testID="range-end-field"
+                    testID={testId('end-field')}
                     accessibilityRole="button"
                     accessibilityLabel={`结束日期 ${endDate}`}
                     onPress={() => openPicker('end')}
@@ -565,7 +567,7 @@ export function DateRangeModal({
 
                 <View style={styles.errorSlot}>
                   {errorMessage ? (
-                    <Text testID="range-error" style={styles.error} accessibilityLiveRegion="polite">
+                    <Text testID={testId('error')} style={styles.error} accessibilityLiveRegion="polite">
                       {errorMessage}
                     </Text>
                   ) : null}
@@ -575,7 +577,7 @@ export function DateRangeModal({
                   <View />
                   <View style={styles.rightActions}>
                     <Pressable
-                      testID="range-cancel"
+                      testID={testId('cancel')}
                       accessibilityRole="button"
                       onPress={handleCancel}
                       style={({ pressed }) => [styles.textButton, pressed && styles.controlPressed]}
@@ -583,7 +585,7 @@ export function DateRangeModal({
                       <Text style={styles.cancelText}>取消</Text>
                     </Pressable>
                     <Pressable
-                      testID="range-apply"
+                      testID={testId('apply')}
                       accessibilityRole="button"
                       onPress={handleApply}
                       onPressIn={handleApplyPressIn}

@@ -1,12 +1,17 @@
-// 本地存储模块：把打卡记录、主页日期范围、饮食窗口与餐次记录、计算页身高与营养素目标以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
+// 本地存储模块：把打卡记录、主页与饮食日期范围、饮食窗口与餐次记录、计算页身高与营养素目标以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseHeightInput } from './bmi';
 import {
   DEFAULT_HOME_RANGE,
-  parseHomeRangeSelection,
+  parseDateRangeSelection,
   type DateRangeSelection,
 } from './dateRange';
-import { EMPTY_DIET_DATA, parseDietData, type DietData } from './diet';
+import {
+  DEFAULT_DIET_RANGE,
+  EMPTY_DIET_DATA,
+  parseDietData,
+  type DietData,
+} from './diet';
 import { MACRO_KEYS, parsePerKgInput, type MacroKey } from './macros';
 import { todayKey, type RecordsMap } from './records';
 
@@ -15,6 +20,7 @@ const DIET_KEY = 'qoder:diet:v1';
 const BMI_HEIGHT_KEY = 'qoder:bmi-height:v1';
 const MACRO_RATES_KEY = 'qoder:macro-rates:v1';
 const HOME_RANGE_KEY = 'qoder:home-range:v1';
+const DIET_RANGE_KEY = 'qoder:diet-range:v1';
 let macroSaveQueue: Promise<void> = Promise.resolve();
 
 function isRecordsMap(value: unknown): value is RecordsMap {
@@ -139,7 +145,7 @@ export async function loadHomeRange(): Promise<DateRangeSelection> {
     const raw = await AsyncStorage.getItem(HOME_RANGE_KEY);
     if (!raw) return DEFAULT_HOME_RANGE;
     const parsed: unknown = JSON.parse(raw);
-    return parseHomeRangeSelection(parsed, todayKey()) ?? DEFAULT_HOME_RANGE;
+    return parseDateRangeSelection(parsed, todayKey()) ?? DEFAULT_HOME_RANGE;
   } catch {
     return DEFAULT_HOME_RANGE;
   }
@@ -150,5 +156,24 @@ export async function saveHomeRange(selection: DateRangeSelection): Promise<void
     await AsyncStorage.setItem(HOME_RANGE_KEY, JSON.stringify(selection));
   } catch (error) {
     console.warn('[Qoder] 保存日期范围失败', error);
+  }
+}
+
+export async function loadDietRange(): Promise<DateRangeSelection> {
+  try {
+    const raw = await AsyncStorage.getItem(DIET_RANGE_KEY);
+    if (!raw) return DEFAULT_DIET_RANGE;
+    const parsed: unknown = JSON.parse(raw);
+    return parseDateRangeSelection(parsed, todayKey()) ?? DEFAULT_DIET_RANGE;
+  } catch {
+    return DEFAULT_DIET_RANGE;
+  }
+}
+
+export async function saveDietRange(selection: DateRangeSelection): Promise<void> {
+  try {
+    await AsyncStorage.setItem(DIET_RANGE_KEY, JSON.stringify(selection));
+  } catch (error) {
+    console.warn('[Qoder] 保存饮食日期范围失败', error);
   }
 }

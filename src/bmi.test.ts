@@ -1,8 +1,9 @@
-// BMI 单元测试：校验身高解析、斤→kg 换算、BMI 计算、中国成人分类边界与体重自动带入规则。
+// BMI 单元测试：校验身高解析、斤→kg 换算、BMI 计算、中国成人分类边界、全量最新体重查找与体重自动带入规则。
 import { describe, expect, it } from 'vitest';
 import {
   calculateBmi,
   classifyBmi,
+  findLatestWeight,
   formatBmi,
   latestWeightKey,
   parseHeightInput,
@@ -47,6 +48,43 @@ describe('classifyBmi', () => {
     expect(classifyBmi(24)).toBe('overweight');
     expect(classifyBmi(27.99)).toBe('overweight');
     expect(classifyBmi(28)).toBe('obese');
+  });
+});
+
+describe('findLatestWeight', () => {
+  const today = '2026-12-30';
+
+  it('从全部记录中取不晚于今天的最新有效体重，不受 30 天窗口限制', () => {
+    const records = {
+      '2026-01-10': { weight: 160 },
+      '2026-11-20': { weight: 154.2 },
+      '2026-11-25': { weight: 153.8 },
+      '2026-12-30': { breakfast: true },
+    };
+    expect(findLatestWeight(records, today)).toEqual({ weight: 153.8, dateKey: '2026-11-25' });
+    expect(findLatestWeight({ '2026-11-20': { weight: 154.2 } }, today)).toEqual({
+      weight: 154.2,
+      dateKey: '2026-11-20',
+    });
+  });
+
+  it('忽略未来日期、非法日期、无体重或无效体重记录', () => {
+    const records = {
+      '2027-01-02': { weight: 140 },
+      '2026-02-30': { weight: 141 },
+      'bad-date': { weight: 142 },
+      '2026-12-29': { breakfast: true },
+      '2026-12-28': { weight: 0 },
+      '2026-12-27': { weight: -3 },
+      '2026-12-26': { weight: Number.NaN },
+      '2026-12-20': { weight: 155 },
+    };
+    expect(findLatestWeight(records, today)).toEqual({ weight: 155, dateKey: '2026-12-20' });
+  });
+
+  it('无有效体重时返回 undefined', () => {
+    expect(findLatestWeight({}, today)).toBeUndefined();
+    expect(findLatestWeight({ '2027-01-02': { weight: 150 } }, today)).toBeUndefined();
   });
 });
 

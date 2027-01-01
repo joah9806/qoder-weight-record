@@ -152,7 +152,7 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
 
   return (
     <View testID="macro-card" style={styles.card}>
-      <Text style={styles.title}>每日营养素</Text>
+      <Text testID="macro-title" style={styles.title}>每日营养素</Text>
 
       {todayWeight !== undefined && weightKg !== undefined ? (
         <View testID="macro-today-weight" style={styles.weightBox}>
@@ -232,6 +232,7 @@ function createStyles(colors: ThemeColors) {
       fontSize: 20,
       lineHeight: 26,
       fontWeight: '600',
+      textAlign: 'center',
       color: colors.textPrimary,
     },
     weightBox: {

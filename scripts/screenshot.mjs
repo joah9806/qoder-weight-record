@@ -228,9 +228,40 @@ try {
     '体重趋势默认应选择近30天',
   );
   assert((await page.getByTestId('trend-chart').count()) === 0, '空数据时不应渲染趋势图');
+  // 三个计算卡片的标题均水平居中：计算样式为 center，且标题文字中心与卡片中心对齐
+  const titleCenters = await page.evaluate(() => {
+    const pairs = [
+      ['trend-title', 'trend-card'],
+      ['macro-title', 'macro-card'],
+      ['bmi-title', 'bmi-card'],
+    ];
+    return pairs.map(([titleId, cardId]) => {
+      const title = document.querySelector(`[data-testid="${titleId}"]`);
+      const card = document.querySelector(`[data-testid="${cardId}"]`);
+      if (!title || !card) return null;
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const textRect = range.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      return {
+        titleId,
+        textAlign: window.getComputedStyle(title).getPropertyValue('text-align'),
+        textCenter: textRect.left + textRect.width / 2,
+        cardCenter: cardRect.left + cardRect.width / 2,
+      };
+    });
+  });
+  for (const item of titleCenters) {
+    assert(item !== null, '三个计算卡片标题与卡片应存在');
+    assert(item.textAlign === 'center', `${item.titleId} 标题应设置居中样式`);
+    assert(
+      Math.abs(item.textCenter - item.cardCenter) < 3,
+      `${item.titleId} 标题文字应在卡片内水平居中`,
+    );
+  }
   await homeTab.click();
   await cell(today, 'weight').waitFor({ state: 'visible' });
-  console.log('✓ 计算栏目布局顺序正确（体重趋势 → 每日营养素 → BMI），趋势空状态正常');
+  console.log('✓ 计算栏目布局顺序正确（体重趋势 → 每日营养素 → BMI），三个标题居中，趋势空状态正常');
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
@@ -538,7 +569,17 @@ try {
     '重新保存今日体重后营养素结果应自动恢复',
   );
 
-  // 营养素目标持久化：三个字段独立保存上次合法输入，非法输入不覆盖，清空后恢复默认
+  // 营养素目标持久化：三个字段全部手动修改后刷新仍保留上次输入；非法输入不覆盖，清空后恢复默认
+  const waitForMacroInputs = async (expected) => {
+    await page.waitForFunction(
+      (values) =>
+        document.querySelector('[data-testid="macro-protein-input"]')?.value === values.protein &&
+        document.querySelector('[data-testid="macro-carbs-input"]')?.value === values.carbs &&
+        document.querySelector('[data-testid="macro-fat-input"]')?.value === values.fat,
+      expected,
+      { timeout: 5000 },
+    );
+  };
   await page.getByTestId('macro-protein-input').fill('0.8');
   await page.getByTestId('macro-carbs-input').fill('1.2');
   await page.getByTestId('macro-fat-input').fill('0.5');
@@ -552,6 +593,24 @@ try {
     undefined,
     { timeout: 3000 },
   );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
+  await page.getByTestId('tab-calc').click();
+  await page.getByTestId('macro-protein-input').waitFor({ state: 'visible' });
+  await waitForMacroInputs({ protein: '0.8', carbs: '1.2', fat: '0.5' });
+  assert(
+    (await page.getByTestId('macro-protein-input').inputValue()) === '0.8' &&
+      (await page.getByTestId('macro-carbs-input').inputValue()) === '1.2' &&
+      (await page.getByTestId('macro-fat-input').inputValue()) === '0.5',
+    '刷新后应同时恢复手动输入的蛋白质 0.8、碳水 1.2 与脂肪 0.5',
+  );
+  assert(
+    ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('61.0') &&
+      ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('91.6') &&
+      ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('38.2'),
+    '刷新恢复 0.8 / 1.2 / 0.5 g/kg 后应按 152.6 斤计算为 61.0 / 91.6 / 38.2 g',
+  );
+  // 非法输入不覆盖已保存值；清空脂肪后移除对应字段并在刷新后恢复默认 0.6
   await page.getByTestId('macro-protein-input').fill('25');
   await page.getByTestId('macro-fat-input').fill('');
   await page.waitForFunction(
@@ -568,17 +627,10 @@ try {
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('macro-protein-input').waitFor({ state: 'visible' });
-  await page.waitForFunction(
-    () =>
-      document.querySelector('[data-testid="macro-protein-input"]')?.value === '0.8' &&
-      document.querySelector('[data-testid="macro-carbs-input"]')?.value === '1.2' &&
-      document.querySelector('[data-testid="macro-fat-input"]')?.value === '0.6',
-    undefined,
-    { timeout: 5000 },
-  );
+  await waitForMacroInputs({ protein: '0.8', carbs: '1.2', fat: '0.6' });
   assert(
     (await page.getByTestId('macro-protein-input').inputValue()) === '0.8',
-    '刷新后应恢复上次输入的蛋白质目标 0.8',
+    '非法蛋白输入后刷新应保留上次合法值 0.8',
   );
   assert(
     (await page.getByTestId('macro-carbs-input').inputValue()) === '1.2',
@@ -590,11 +642,11 @@ try {
   );
   assert(
     ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('61.0'),
-    '恢复蛋白质 0.8 g/kg 后应按 152.6 斤计算为 61.0 g',
+    '保留蛋白质 0.8 g/kg 后应按 152.6 斤计算为 61.0 g',
   );
   assert(
     ((await page.getByTestId('macro-carbs').textContent()) ?? '').includes('91.6'),
-    '恢复碳水 1.2 g/kg 后应按 152.6 斤计算为 91.6 g',
+    '保留碳水 1.2 g/kg 后应按 152.6 斤计算为 91.6 g',
   );
   assert(
     ((await page.getByTestId('macro-fat').textContent()) ?? '').includes('45.8'),
@@ -614,7 +666,7 @@ try {
     { timeout: 3000 },
   );
   console.log('✓ 每日营养素自动读取今日体重、实时计算、输入校验与缺失提示正常');
-  console.log('✓ 营养素三个目标自动保存上次合法输入，非法输入不覆盖，清空恢复默认');
+  console.log('✓ 营养素三个手动输入值刷新后全部保留，非法输入不覆盖，清空恢复默认');
 
   // 9. 体重趋势：按时间范围汇总体重并绘制折线图，切换范围不修改记录
   const historicalWeights = [
@@ -752,11 +804,12 @@ try {
   const closeRangeSheet = async () => {
     await rangeSheet.waitFor({ state: 'hidden' });
   };
-  const goToCalendarMonth = async (targetDateKey) => {
+  // 在主页与饮食概览共用的日期范围面板中切换到目标月份
+  const goToCalendarMonth = async (targetDateKey, prefix = 'range') => {
     const targetYear = Number(targetDateKey.slice(0, 4));
     const targetMonth = Number(targetDateKey.slice(5, 7));
     for (let attempt = 0; attempt < 36; attempt += 1) {
-      const title = (await page.getByTestId('range-calendar-title').textContent()) ?? '';
+      const title = (await page.getByTestId(`${prefix}-calendar-title`).textContent()) ?? '';
       const match = title.match(/^(\d{4})年(\d{1,2})月$/);
       assert(match !== null, `日历标题应可解析，实际为 ${title}`);
       const year = Number(match[1]);
@@ -764,7 +817,9 @@ try {
       if (year === targetYear && month === targetMonth) return;
       const current = year * 12 + (month - 1);
       const target = targetYear * 12 + (targetMonth - 1);
-      await page.getByTestId(current < target ? 'range-calendar-next' : 'range-calendar-prev').click();
+      await page
+        .getByTestId(`${prefix}-calendar-${current < target ? 'next' : 'prev'}`)
+        .click();
       await page.waitForTimeout(60);
     }
     throw new Error('断言失败: 日历未能切换到目标月份');
@@ -863,7 +918,7 @@ try {
   assert((await cell(keyOfDay(-10), 'weight').count()) === 0, '刷新后近10天上限应保留');
   console.log('✓ 最近天数调整、非法输入提示与刷新后持久化正常');
 
-  // 自定义起止日期：通过日历选择，且不影响 BMI 最近 30 天最新体重基准
+  // 自定义起止日期：通过日历选择，且不影响 BMI 全部记录最新体重基准
   const customStart = keyOfDay(-5);
   const customEnd = keyOfDay(-2);
   const expectedCustomSummary = summaryOfCustomRange(customStart, customEnd);
@@ -900,7 +955,7 @@ try {
   await scrollCardToTop('bmi-card', 420);
   assert(
     (await page.getByTestId('bmi-weight-input').inputValue()) === '152.6',
-    '主页切换为不含今天的自定义范围后，BMI 仍应带入最近 30 天最新体重 152.6',
+    '主页切换为不含今天的自定义范围后，BMI 仍应带入全部记录中的最新体重 152.6',
   );
   await page.getByTestId('tab-home').click();
   await cell(customEnd, 'weight').waitFor({ state: 'visible' });
@@ -951,9 +1006,11 @@ try {
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
 
-  // 9.7 饮食栏目：16+8 窗口、三餐状态、时间弹层、近 7 天与主页三餐单向同步
+  // 9.7 饮食栏目：16+8 窗口、三餐状态、时间弹层、按范围汇总的饮食概览与主页三餐单向同步
   const dietScreen = page.getByTestId('diet-screen');
   const dietSheet = page.getByTestId('diet-time-sheet');
+  // 45 天前的早餐记录仅用于验证“全部”饮食范围覆盖早于近 30 天的历史记录
+  const earlierDietDate = keyOfDay(-45);
   const seedDiet = async (data) => {
     await page.evaluate((value) => {
       window.localStorage.setItem('qoder:diet:v1', JSON.stringify(value));
@@ -977,10 +1034,14 @@ try {
   const closeDietSheet = async () => {
     await dietSheet.waitFor({ state: 'hidden', timeout: 3000 });
   };
-  // 深色示例：今天早餐窗口外、午餐窗口内、晚餐未记录；近 7 天 4 天达标、2 天未达标、1 天未记录
+  // 深色示例：今天早餐窗口外、午餐窗口内、晚餐未记录；近 7 天 4 天达标、2 天未达标、1 天未记录；另有 45 天前 1 天未达标
   const darkDietData = {
     defaultWindowStart: '10:00',
     days: {
+      [earlierDietDate]: {
+        windowStart: '10:00',
+        meals: { breakfast: '09:20' },
+      },
       [sixDaysAgo]: {
         windowStart: '10:00',
         meals: { breakfast: '10:05', lunch: '12:15', dinner: '17:30' },
@@ -1101,7 +1162,47 @@ try {
     '深色模式窗口内状态应使用强调绿色',
   );
 
-  assert((await page.getByTestId('diet-week-summary').textContent()) === '达标 4 天', '近 7 天应达标 4 天');
+  // 饮食概览默认近 7 天：标题、汇总、从旧到新、日期文案（跨月显示月/日）与点击跳转
+  const dietRangeTrigger = page.getByTestId('diet-range-trigger');
+  const dietRangeValue = page.getByTestId('diet-range-value');
+  const formatOverviewDate = (dateKey, rangeStartKey, rangeEndKey) =>
+    rangeStartKey.slice(5, 7) === rangeEndKey.slice(5, 7)
+      ? String(Number(dateKey.slice(8)))
+      : `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
+  assert(await dietRangeTrigger.isVisible(), '饮食页底部应显示日期范围入口');
+  assert((await dietRangeValue.textContent()) === '近7天', '饮食概览默认日期范围应为近7天');
+  assert(
+    (await page.getByText('饮食概览', { exact: true }).count()) === 1,
+    '饮食概览卡片应显示标题“饮食概览”',
+  );
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 7,
+    '默认近7天应展示7个日期格',
+  );
+  const defaultOverviewDates = [
+    sixDaysAgo,
+    fiveDaysAgo,
+    fourDaysAgo,
+    threeDaysAgo,
+    twoDaysAgo,
+    yesterday,
+    today,
+  ];
+  for (const dateKey of defaultOverviewDates) {
+    const dayCell = page.getByTestId(`diet-overview-day-${dateKey}`);
+    await dayCell.waitFor({ state: 'visible' });
+    const dayText = (await dayCell.textContent()) ?? '';
+    const expectedDate = formatOverviewDate(dateKey, sixDaysAgo, today);
+    assert(
+      dayText.includes(expectedDate),
+      `${dateKey} 概览日期文案应包含 ${expectedDate}，实际为 ${dayText}`,
+    );
+  }
+  assert(
+    (await page.getByTestId(`diet-overview-day-${today}`).getAttribute('aria-selected')) === 'true',
+    '默认应选中今天',
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 4 天', '近 7 天应达标 4 天');
   const weekStatus = {
     [sixDaysAgo]: '达标',
     [fiveDaysAgo]: '未达标',
@@ -1112,29 +1213,29 @@ try {
     [today]: '未达标',
   };
   for (const [dateKey, label] of Object.entries(weekStatus)) {
-    const dayCell = page.getByTestId(`diet-week-day-${dateKey}`);
+    const dayCell = page.getByTestId(`diet-overview-day-${dateKey}`);
     await dayCell.waitFor({ state: 'visible' });
     assert(
       ((await dayCell.getAttribute('aria-label')) ?? '').includes(label),
-      `${dateKey} 的周状态应为${label}`,
+      `${dateKey} 的概览状态应为${label}`,
     );
   }
-  const oldestWeekBox = await page.getByTestId(`diet-week-day-${sixDaysAgo}`).boundingBox();
-  const newestWeekBox = await page.getByTestId(`diet-week-day-${today}`).boundingBox();
+  const oldestWeekBox = await page.getByTestId(`diet-overview-day-${sixDaysAgo}`).boundingBox();
+  const newestWeekBox = await page.getByTestId(`diet-overview-day-${today}`).boundingBox();
   assert(
     oldestWeekBox !== null && newestWeekBox !== null && oldestWeekBox.x < newestWeekBox.x,
     '近 7 天应从旧到新排列',
   );
   assert(
-    ((await page.getByTestId(`diet-week-dot-${yesterday}`).textContent()) ?? '') === '✓',
+    ((await page.getByTestId(`diet-overview-dot-${yesterday}`).textContent()) ?? '') === '✓',
     '达标日应显示绿勾',
   );
   assert(
-    ((await page.getByTestId(`diet-week-dot-${today}`).textContent()) ?? '') === '!',
+    ((await page.getByTestId(`diet-overview-dot-${today}`).textContent()) ?? '') === '!',
     '未达标日应显示感叹号',
   );
   assert(
-    ((await page.getByTestId(`diet-week-dot-${fourDaysAgo}`).textContent()) ?? '') === '',
+    ((await page.getByTestId(`diet-overview-dot-${fourDaysAgo}`).textContent()) ?? '') === '',
     '未记录日应显示空心圆',
   );
 
@@ -1153,14 +1254,27 @@ try {
     (await page.getByTestId('diet-date-next').getAttribute('aria-disabled')) === 'true',
     '回到今天后后一天按钮应再次禁用',
   );
-  await page.getByTestId(`diet-week-day-${twoDaysAgo}`).click();
+  await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).click();
   await waitForDietText('diet-window-start', '11:00');
+  assert(
+    (await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).getAttribute('aria-selected')) ===
+      'true',
+    '点击概览日期后应选中该日',
+  );
+  assert(
+    (await page.getByTestId(`diet-overview-day-${today}`).getAttribute('aria-selected')) === 'false',
+    '选中历史日期后今天不应保持选中',
+  );
   assert(
     (await page.getByTestId('diet-window-end').textContent()) === '19:00',
     '历史日期自定义窗口 11:00 应在 19:00 结束',
   );
-  await page.getByTestId(`diet-week-day-${today}`).click();
+  await page.getByTestId(`diet-overview-day-${today}`).click();
   await waitForDietText('diet-window-start', '10:00');
+  assert(
+    (await page.getByTestId(`diet-overview-day-${today}`).getAttribute('aria-selected')) === 'true',
+    '回到今天后概览应重新选中今天',
+  );
 
   // 时间记录弹层：预填已有时间、±15 分钟、窗口内外实时切换、设为现在、取消不保存、清除不回退主页打卡
   await page.getByTestId('diet-meal-breakfast').click();
@@ -1305,13 +1419,13 @@ try {
     { key: 'qoder:diet:v1', dateKey: today },
     { timeout: 3000 },
   );
-  await page.getByTestId(`diet-week-day-${yesterday}`).click();
+  await page.getByTestId(`diet-overview-day-${yesterday}`).click();
   await waitForDietText('diet-window-start', '10:00');
   assert((await page.getByTestId('diet-window-end').textContent()) === '18:00', '历史日期应保留当天的 10:00–18:00 窗口');
-  await page.getByTestId(`diet-week-day-${fourDaysAgo}`).click();
+  await page.getByTestId(`diet-overview-day-${fourDaysAgo}`).click();
   await waitForDietText('diet-window-start', '10:30');
   assert((await page.getByTestId('diet-meal-summary').textContent()) === '尚未记录', '无记录日期应显示“尚未记录”');
-  await page.getByTestId(`diet-week-day-${today}`).click();
+  await page.getByTestId(`diet-overview-day-${today}`).click();
   await waitForDietText('diet-window-start', '10:30');
   for (let index = 0; index < 19; index += 1) {
     await page.getByTestId('diet-window-plus').click();
@@ -1338,6 +1452,266 @@ try {
   );
   await page.getByTestId('diet-time-cancel').click();
   await closeDietSheet();
+
+  // 饮食概览日期范围：底部入口与主页一致，支持快捷范围、最近天数、自定义日历与全部记录，并独立持久化
+  const dietRangeSheet = page.getByTestId('diet-range-sheet');
+  const waitForDietRangeValue = async (expected) => {
+    await page.waitForFunction(
+      (text) => document.querySelector('[data-testid="diet-range-value"]')?.textContent === text,
+      expected,
+      { timeout: 3000 },
+    );
+  };
+  const waitForStoredDietRange = async (expected) => {
+    await page.waitForFunction(
+      (value) => window.localStorage.getItem('qoder:diet-range:v1') === value,
+      JSON.stringify(expected),
+      { timeout: 3000 },
+    );
+  };
+  const openDietRangeSheet = async () => {
+    await dietRangeTrigger.click();
+    await dietRangeSheet.waitFor({ state: 'visible' });
+    await page.waitForTimeout(320);
+  };
+  const closeDietRangeSheet = async () => {
+    await dietRangeSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  };
+  await seedDiet(darkDietData);
+  await reloadToTodayHome();
+  await openDietTab();
+  await page.waitForTimeout(300);
+  assert((await dietRangeValue.textContent()) === '近7天', '刷新后饮食概览默认日期范围应为近7天');
+  const dietRangeBox = await dietRangeTrigger.boundingBox();
+  const dietTabsBox = await dietTab.boundingBox();
+  assert(
+    dietRangeBox !== null &&
+      dietTabsBox !== null &&
+      rangeBarBox !== null &&
+      dietRangeBox.y + dietRangeBox.height <= dietTabsBox.y + 1 &&
+      Math.abs(dietRangeBox.y - rangeBarBox.y) < 1 &&
+      Math.abs(dietRangeBox.x - rangeBarBox.x) < 1 &&
+      Math.abs(dietRangeBox.width - rangeBarBox.width) < 1 &&
+      Math.abs(dietRangeBox.height - rangeBarBox.height) < 1,
+    '饮食概览日期范围入口应固定在饮食页底部，位置与尺寸与主页日期范围入口一致',
+  );
+
+  // 取消不应用与面板默认草稿
+  await openDietRangeSheet();
+  assert(
+    (await page.getByTestId('diet-range-preset-7').getAttribute('aria-selected')) === 'true',
+    '首次打开饮食日期范围面板应选中近7天',
+  );
+  assert(
+    (await page.getByTestId('diet-range-days-input').inputValue()) === '7',
+    '饮食范围面板天数输入应显示当前 7 天',
+  );
+  assert(
+    ((await page.getByTestId('diet-range-start-field').textContent()) ?? '').includes(sixDaysAgo) &&
+      ((await page.getByTestId('diet-range-end-field').textContent()) ?? '').includes(today),
+    '饮食范围面板自定义日期默认应带入最近 7 天起止日期',
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(outDir, '18-diet-range.png') });
+  await page.getByTestId('diet-range-preset-30').click();
+  await page.getByTestId('diet-range-cancel').click();
+  await closeDietRangeSheet();
+  assert((await dietRangeValue.textContent()) === '近7天', '取消饮食日期范围选择不应改变当前范围');
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 7,
+    '取消饮食日期范围选择后概览应保持 7 天',
+  );
+
+  // 快捷近30天：多行网格换行、跨月日期显示、汇总与从旧到新顺序
+  await openDietRangeSheet();
+  await page.getByTestId('diet-range-preset-30').click();
+  assert(
+    (await page.getByTestId('diet-range-preset-30').getAttribute('aria-selected')) === 'true',
+    '点击快捷范围后应选中近30天',
+  );
+  await page.getByTestId('diet-range-apply').click();
+  await closeDietRangeSheet();
+  await waitForDietRangeValue('近30天');
+  await waitForStoredDietRange({ mode: 'recent', days: 30 });
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 30,
+    '近30天饮食概览应展示 30 个日期格',
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 4 天', '近30天饮食概览应达标 4 天');
+  const oldest30Key = keyOfDay(-29);
+  const eighth30Key = keyOfDay(-22);
+  const oldest30Cell = page.getByTestId(`diet-overview-day-${oldest30Key}`);
+  await oldest30Cell.waitFor({ state: 'attached' });
+  assert(
+    ((await oldest30Cell.getAttribute('aria-label')) ?? '').includes('未记录'),
+    '近30天应包含 29 天前未记录日期',
+  );
+  assert(
+    ((await oldest30Cell.textContent()) ?? '').includes(formatOverviewDate(oldest30Key, oldest30Key, today)),
+    '近30天最早日期文案应按范围月份格式显示',
+  );
+  await scrollCardToTop('diet-overview-card', 16);
+  await page.waitForTimeout(300);
+  const oldest30Box = await oldest30Cell.boundingBox();
+  const eighth30Box = await page.getByTestId(`diet-overview-day-${eighth30Key}`).boundingBox();
+  assert(
+    oldest30Box !== null &&
+      eighth30Box !== null &&
+      eighth30Box.y > oldest30Box.y + 10 &&
+      Math.abs(eighth30Box.x - oldest30Box.x) < 1,
+    '近30天饮食概览应按每行 7 天换行排列',
+  );
+  await page.screenshot({ path: path.join(outDir, '17-diet-overview-30.png') });
+
+  // 最近天数输入：非法天数提示与聚焦、合法天数应用，且不影响主页日期范围
+  await openDietRangeSheet();
+  await page.getByTestId('diet-range-days-input').fill('0');
+  await page.getByTestId('diet-range-error').waitFor({ state: 'visible' });
+  assert(
+    ((await page.getByTestId('diet-range-error').textContent()) ?? '').includes('1 - 365'),
+    '饮食范围面板非法天数应显示 1 - 365 校验提示',
+  );
+  await page.getByTestId('diet-range-apply').click();
+  assert(await dietRangeSheet.isVisible(), '饮食范围天数非法时点击应用不应关闭面板');
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('data-testid') === 'diet-range-days-input',
+    undefined,
+    { timeout: 1500 },
+  );
+  await page.getByTestId('diet-range-days-input').fill('10');
+  assert((await page.getByTestId('diet-range-error').count()) === 0, '饮食范围合法天数不应显示错误提示');
+  await page.getByTestId('diet-range-apply').click();
+  await closeDietRangeSheet();
+  await waitForDietRangeValue('近10天');
+  await waitForStoredDietRange({ mode: 'recent', days: 10 });
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 10,
+    '近10天饮食概览应展示 10 个日期格',
+  );
+  assert(
+    (await page.evaluate(() => window.localStorage.getItem('qoder:home-range:v1'))) ===
+      JSON.stringify({ mode: 'recent', days: 30 }),
+    '修改饮食日期范围不应修改主页日期范围存储',
+  );
+  assert((await rangeValue.textContent()) === '近30天', '修改饮食日期范围不应修改主页日期范围入口');
+
+  // 自定义起止日期：通过日历选择 3 天，点击概览日期跳转，刷新后保留
+  const dietCustomStart = threeDaysAgo;
+  const dietCustomEnd = yesterday;
+  const expectedDietCustomSummary = summaryOfCustomRange(dietCustomStart, dietCustomEnd);
+  await openDietRangeSheet();
+  await page.getByTestId('diet-range-start-field').click();
+  await page.getByTestId('diet-range-calendar-title').waitFor({ state: 'visible' });
+  await goToCalendarMonth(dietCustomStart, 'diet-range');
+  await page.getByTestId(`diet-range-calendar-day-${dietCustomStart}`).click();
+  assert(
+    ((await page.getByTestId('diet-range-start-field').textContent()) ?? '').includes(dietCustomStart),
+    '饮食范围选择开始日期后应更新开始日期字段',
+  );
+  await page.getByTestId('diet-range-end-field').click();
+  await goToCalendarMonth(dietCustomEnd, 'diet-range');
+  await page.getByTestId(`diet-range-calendar-day-${dietCustomEnd}`).click();
+  assert(
+    ((await page.getByTestId('diet-range-start-field').textContent()) ?? '').includes(dietCustomStart) &&
+      ((await page.getByTestId('diet-range-end-field').textContent()) ?? '').includes(dietCustomEnd),
+    '饮食范围自定义起止日期字段应显示所选日期',
+  );
+  await page.getByTestId('diet-range-apply').click();
+  await closeDietRangeSheet();
+  await waitForDietRangeValue(expectedDietCustomSummary);
+  await waitForStoredDietRange({ mode: 'custom', startDate: dietCustomStart, endDate: dietCustomEnd });
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 3,
+    '自定义 3 天饮食概览应展示 3 个日期格',
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 3 天', '自定义 3 天饮食概览应达标 3 天');
+  for (const dateKey of [dietCustomStart, twoDaysAgo, dietCustomEnd]) {
+    assert(
+      ((await page.getByTestId(`diet-overview-day-${dateKey}`).textContent()) ?? '').includes(
+        formatOverviewDate(dateKey, dietCustomStart, dietCustomEnd),
+      ),
+      `自定义范围 ${dateKey} 日期文案应按范围月份格式显示`,
+    );
+  }
+  await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).click();
+  await waitForDietText('diet-window-start', '11:00');
+  assert(
+    (await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).getAttribute('aria-selected')) === 'true',
+    '自定义范围中点击概览日期应选中该日并跳转',
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  await openDietTab();
+  await waitForDietRangeValue(expectedDietCustomSummary);
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 3,
+    '刷新后自定义 3 天饮食概览应保留',
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 3 天', '刷新后自定义范围达标天数应保留');
+  await waitForRangeValue('近30天');
+  assert((await rangeValue.textContent()) === '近30天', '刷新后主页日期范围应仍为近30天');
+
+  // 全部记录：覆盖 45 天前最早饮食记录并多行展示，随后恢复默认近 7 天并持久化
+  const expectedAllDietDays =
+    Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${earlierDietDate}T00:00:00Z`)) / 86400000) + 1;
+  await openDietRangeSheet();
+  await page.getByTestId('diet-range-preset-all').click();
+  assert(
+    (await page.getByTestId('diet-range-preset-all').getAttribute('aria-selected')) === 'true',
+    '点击全部后应选中全部',
+  );
+  await page.getByTestId('diet-range-apply').click();
+  await closeDietRangeSheet();
+  await waitForDietRangeValue('全部记录');
+  await waitForStoredDietRange({ mode: 'all' });
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === expectedAllDietDays,
+    `全部饮食概览应展示 ${expectedAllDietDays} 个日期格`,
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 4 天', '全部饮食概览应达标 4 天');
+  const earliestDietCell = page.getByTestId(`diet-overview-day-${earlierDietDate}`);
+  await earliestDietCell.waitFor({ state: 'attached' });
+  assert(
+    ((await earliestDietCell.getAttribute('aria-label')) ?? '').includes('未达标'),
+    '全部饮食概览应包含 45 天前的未达标记录',
+  );
+  await scrollCardToTop('diet-overview-card', 16);
+  await page.waitForTimeout(200);
+  const earliestDietBox = await earliestDietCell.boundingBox();
+  const eighthAllDietKey = keyOfDay(-38);
+  const eighthAllDietBox = await page.getByTestId(`diet-overview-day-${eighthAllDietKey}`).boundingBox();
+  assert(
+    earliestDietBox !== null &&
+      eighthAllDietBox !== null &&
+      eighthAllDietBox.y > earliestDietBox.y + 10 &&
+      Math.abs(eighthAllDietBox.x - earliestDietBox.x) < 1,
+    '全部饮食概览应按每行 7 天换行排列',
+  );
+
+  await openDietRangeSheet();
+  await page.getByTestId('diet-range-preset-7').click();
+  await page.getByTestId('diet-range-apply').click();
+  await closeDietRangeSheet();
+  await waitForDietRangeValue('近7天');
+  await waitForStoredDietRange({ mode: 'recent', days: 7 });
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 7,
+    '恢复近7天后饮食概览应展示 7 个日期格',
+  );
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 4 天', '恢复近7天后应达标 4 天');
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  await openDietTab();
+  await waitForDietRangeValue('近7天');
+  assert(
+    (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 7,
+    '刷新后近7天饮食日期范围应保留',
+  );
+  await homeTab.click();
+  await cell(today, 'weight').waitFor({ state: 'visible' });
+  assert((await rangeValue.textContent()) === '近30天', '饮食日期范围操作后主页日期范围应保持独立');
+  await openDietTab();
+  console.log('✓ 饮食概览日期范围：底部入口与主页一致，支持近7/30/10天、自定义、全部、非法校验、换行展示与独立持久化');
 
   // 饮食深浅模式截图
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -1378,7 +1752,7 @@ try {
     (await page.getByTestId('diet-meal-summary').textContent()) === '3 / 3 在窗口内',
     '浅色示例数据三餐应均在窗口内',
   );
-  assert((await page.getByTestId('diet-week-summary').textContent()) === '达标 5 天', '浅色示例数据应达标 5 天');
+  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 5 天', '浅色示例数据应达标 5 天');
   assert(
     (await styleOf(page.getByTestId('diet-meal-status-lunch').getByText('窗口内'), 'color')) ===
       'rgb(21, 128, 61)',
@@ -1390,7 +1764,7 @@ try {
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   console.log(
-    '✓ 饮食栏目：16+8 窗口步进与跨午夜、三餐状态、时间弹层、近 7 天、主页单向同步、持久化与深浅模式截图正常',
+    '✓ 饮食栏目：16+8 窗口步进与跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
   );
 
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
@@ -1491,6 +1865,55 @@ try {
     '切回深色模式后页面背景应恢复深色',
   );
   console.log('✓ 深浅模式跟随系统切换正常：浅色白底黑字、深色保持原主题');
+
+  // 10.5 BMI 全量最新体重：仅存在 30 天以前的体重记录时仍自动带入最新一条，并忽略未来、无体重与无效体重记录
+  const oldWeightContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+    timezoneId: 'Asia/Shanghai',
+  });
+  const oldWeightRecords = {
+    [keyOfDay(-60)]: { weight: 160.0 },
+    [keyOfDay(-45)]: { weight: 158.8 },
+    [keyOfDay(-10)]: { breakfast: true },
+    [keyOfDay(-5)]: { weight: 0 },
+    [keyOfDay(3)]: { weight: 140.0 },
+  };
+  await oldWeightContext.addInitScript(
+    ({ key, records }) => {
+      if (window.localStorage.getItem(key) === null) {
+        window.localStorage.setItem(key, JSON.stringify(records));
+      }
+    },
+    { key: 'qoder:records:v1', records: oldWeightRecords },
+  );
+  const oldWeightPage = await oldWeightContext.newPage();
+  oldWeightPage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`old-weight console: ${msg.text()}`);
+  });
+  oldWeightPage.on('pageerror', (err) => errors.push(`old-weight pageerror: ${err.message}`));
+  await oldWeightPage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await oldWeightPage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
+  await oldWeightPage.getByTestId('tab-calc').click();
+  await oldWeightPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await oldWeightPage.waitForFunction(
+    () => document.querySelector('[data-testid="bmi-weight-input"]')?.value === '158.8',
+    undefined,
+    { timeout: 5000 },
+  );
+  await scrollCardToTopOn(oldWeightPage, 'bmi-card', 420);
+  assert(
+    (await oldWeightPage.getByTestId('bmi-weight-input').inputValue()) === '158.8',
+    '仅 45 天前有体重记录时，BMI 仍应自动带入全部记录中的最新体重 158.8',
+  );
+  assert(
+    (await oldWeightPage.getByTestId('bmi-height-input').inputValue()) === '',
+    '全新设备的身高初始应为空',
+  );
+  await oldWeightContext.close();
+  console.log('✓ BMI 体重从全部记录读取不晚于今天的最新有效体重（超出 30 天仍生效，忽略未来与无效记录）');
 
   // 11. 跨天场景：身高自动保存，手动体重在次日主页录入后自动获取新值
   const clockContext = await browser.newContext({

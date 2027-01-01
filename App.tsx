@@ -1,9 +1,9 @@
-// 应用入口模块：加载本地记录、主页日期范围与饮食记录，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
+// 应用入口模块：加载本地记录、主页与饮食日期范围及饮食记录，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { LatestWeight } from './src/bmi';
+import { findLatestWeight } from './src/bmi';
 import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
 import { DateRangeBar } from './src/components/DateRangeBar';
@@ -12,14 +12,16 @@ import { DietScreen } from './src/components/DietScreen';
 import { DietTimeModal } from './src/components/DietTimeModal';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
-import { RECENT_DAYS } from './src/config';
 import {
   DEFAULT_HOME_RANGE,
+  findEarliestRecordDate,
   resolveHomeDateKeys,
   type DateRangeSelection,
 } from './src/dateRange';
 import {
+  DEFAULT_DIET_RANGE,
   EMPTY_DIET_DATA,
+  findEarliestDietDate,
   getDayWindowStart,
   markHomeMealEaten,
   setDietMealTime,
@@ -31,7 +33,6 @@ import {
 import {
   type CheckField,
   type RecordsMap,
-  buildRecentDateKeys,
   formatShortDate,
   setWeight,
   todayKey,
@@ -39,9 +40,11 @@ import {
 } from './src/records';
 import {
   loadDietData,
+  loadDietRange,
   loadHomeRange,
   loadRecords,
   saveDietData,
+  saveDietRange,
   saveHomeRange,
   saveRecords,
 } from './src/storage';
@@ -59,11 +62,14 @@ export default function App() {
   const [rangeModalVisible, setRangeModalVisible] = useState(false);
   const [dietData, setDietData] = useState<DietData>(EMPTY_DIET_DATA);
   const [dietDate, setDietDate] = useState(today);
+  const [dietRange, setDietRange] = useState<DateRangeSelection>(DEFAULT_DIET_RANGE);
+  const [dietRangeModalVisible, setDietRangeModalVisible] = useState(false);
   const [dietModal, setDietModal] = useState<{ dateKey: string; meal: DietMeal } | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const loadedRef = useRef(false);
   const dietLoadedRef = useRef(false);
   const rangeTouchedRef = useRef(false);
+  const dietRangeTouchedRef = useRef(false);
   const prevTodayRef = useRef(today);
 
   const dateKeys = useMemo(
@@ -71,16 +77,8 @@ export default function App() {
     [range, today, records],
   );
 
-  // BMI 自动带入的体重始终回看最近 RECENT_DAYS 天，不随主页显示范围变化
-  const bmiWindowDateKeys = useMemo(() => buildRecentDateKeys(today, RECENT_DAYS), [today]);
-
-  const latestWeight = useMemo<LatestWeight | undefined>(() => {
-    for (const dateKey of bmiWindowDateKeys) {
-      const weight = records[dateKey]?.weight;
-      if (weight !== undefined) return { weight, dateKey };
-    }
-    return undefined;
-  }, [bmiWindowDateKeys, records]);
+  // BMI 自动带入的体重取自全部记录中不晚于今天的最新一条有效体重，不随主页范围或回看天数变化
+  const latestWeight = useMemo(() => findLatestWeight(records, today), [records, today]);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +121,17 @@ export default function App() {
     loadHomeRange().then((stored) => {
       if (cancelled || rangeTouchedRef.current) return;
       setRange(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadDietRange().then((stored) => {
+      if (cancelled || dietRangeTouchedRef.current) return;
+      setDietRange(stored);
     });
     return () => {
       cancelled = true;
@@ -189,6 +198,15 @@ export default function App() {
     setRangeModalVisible(false);
   }, []);
 
+  const closeDietRangeModal = useCallback(() => setDietRangeModalVisible(false), []);
+
+  const applyDietRange = useCallback((next: DateRangeSelection) => {
+    dietRangeTouchedRef.current = true;
+    setDietRange(next);
+    void saveDietRange(next);
+    setDietRangeModalVisible(false);
+  }, []);
+
   const handleDietChangeDate = useCallback(
     (nextDateKey: string) => {
       if (nextDateKey > today) return;
@@ -245,7 +263,12 @@ export default function App() {
         <KeyboardAvoidingView
           style={styles.content}
           behavior="padding"
-          enabled={editingDate === null && !rangeModalVisible && dietModal === null}
+          enabled={
+            editingDate === null &&
+            !rangeModalVisible &&
+            !dietRangeModalVisible &&
+            dietModal === null
+          }
         >
           <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
             <RecordTable
@@ -263,9 +286,15 @@ export default function App() {
               data={dietData}
               dateKey={dietDate}
               today={today}
+              overviewRange={dietRange}
               onChangeDate={handleDietChangeDate}
               onStepWindowStart={handleStepDietWindowStart}
               onPressMeal={handlePressDietMeal}
+            />
+            <DateRangeBar
+              selection={dietRange}
+              onPress={() => setDietRangeModalVisible(true)}
+              testIDPrefix="diet-range"
             />
           </View>
           <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
@@ -282,9 +311,19 @@ export default function App() {
           <DateRangeModal
             selection={range}
             today={today}
-            records={records}
+            earliestAllDate={findEarliestRecordDate(records, today)}
             onCancel={closeRangeModal}
             onApply={applyRange}
+          />
+        ) : null}
+        {dietRangeModalVisible ? (
+          <DateRangeModal
+            selection={dietRange}
+            today={today}
+            earliestAllDate={findEarliestDietDate(dietData, today)}
+            testIDPrefix="diet-range"
+            onCancel={closeDietRangeModal}
+            onApply={applyDietRange}
           />
         ) : null}
         {dietModal !== null ? (

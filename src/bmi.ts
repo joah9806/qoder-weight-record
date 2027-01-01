@@ -1,5 +1,6 @@
-// BMI 领域模块：身高校验、BMI 计算、中国成人 BMI 分类与体重自动带入规则；不负责界面渲染或数据存储。
-import { formatWeight } from './records';
+// BMI 领域模块：身高校验、BMI 计算、中国成人 BMI 分类与全量记录最新体重查找；不负责界面渲染或数据存储。
+import { isValidDateKey } from './dateRange';
+import { formatWeight, type RecordsMap } from './records';
 
 export type BmiCategory = 'underweight' | 'normal' | 'overweight' | 'obese';
 
@@ -56,6 +57,20 @@ export function formatBmi(bmi: number): string {
 
 export function latestWeightKey(latestWeight?: LatestWeight): string {
   return latestWeight ? `${latestWeight.dateKey}:${latestWeight.weight}` : '';
+}
+
+// 从全部记录中找不晚于今天的最新一条有效体重，不受主页日期范围与回看天数限制
+export function findLatestWeight(records: RecordsMap, today: string): LatestWeight | undefined {
+  let latest: LatestWeight | undefined;
+  for (const [dateKey, record] of Object.entries(records)) {
+    if (!isValidDateKey(dateKey) || dateKey > today) continue;
+    const weight = record?.weight;
+    if (typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) continue;
+    if (!latest || dateKey > latest.dateKey) {
+      latest = { weight, dateKey };
+    }
+  }
+  return latest;
 }
 
 // 手动体重只在最新体重基准未变化时生效；主页最新体重更新（含跨天后新录入）即自动切回最新值

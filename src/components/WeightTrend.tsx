@@ -153,7 +153,7 @@ export function WeightTrend({ records, today }: WeightTrendProps) {
 
   return (
     <View testID="trend-card" style={styles.card}>
-      <Text style={styles.title}>体重趋势</Text>
+      <Text testID="trend-title" style={styles.title}>体重趋势</Text>
 
       <View style={styles.rangeRow} accessibilityRole="tablist">
         {TREND_RANGES.map((option) => (
@@ -299,6 +299,7 @@ function createStyles(colors: ThemeColors) {
       fontSize: 20,
       lineHeight: 26,
       fontWeight: '600',
+      textAlign: 'center',
       color: colors.textPrimary,
     },
     rangeRow: {

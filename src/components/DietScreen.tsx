@@ -1,15 +1,16 @@
-// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、近 7 天概览，并分发日期切换、窗口步进与餐次点击事件；不直接读写存储。
+// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览，并分发日期切换、窗口步进与餐次点击事件；不直接读写存储。
 import { Fragment, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import type { DateRangeSelection } from '../dateRange';
 import {
   compareMealWithWindow,
   formatDietDateLabel,
   formatMealSummary,
   getDayWindowStart,
+  getDietOverview,
   getNextDietDateKey,
   getPrevDietDateKey,
-  getWeekOverview,
   getWindowEnd,
   getWindowSegments,
   summarizeDietDay,
@@ -25,6 +26,7 @@ type DietScreenProps = {
   data: DietData;
   dateKey: string;
   today: string;
+  overviewRange: DateRangeSelection;
   onChangeDate: (dateKey: string) => void;
   onStepWindowStart: (deltaSteps: number) => void;
   onPressMeal: (meal: DietMeal) => void;
@@ -74,7 +76,7 @@ function DayDot({
 }) {
   return (
     <View
-      testID={`diet-week-dot-${dateKey}`}
+      testID={`diet-overview-dot-${dateKey}`}
       style={[
         styles.dayDot,
         status === 'complete'
@@ -97,6 +99,7 @@ export function DietScreen({
   data,
   dateKey,
   today,
+  overviewRange,
   onChangeDate,
   onStepWindowStart,
   onPressMeal,
@@ -109,8 +112,8 @@ export function DietScreen({
   const windowEnd = getWindowEnd(windowStart);
   const segments = getWindowSegments(windowStart);
   const summary = summarizeDietDay(dayRecord, windowStart);
-  const weekDays = getWeekOverview(data, today);
-  const completeDays = weekDays.filter((day) => day.status === 'complete').length;
+  const overview = getDietOverview(data, overviewRange, today);
+  const showMonth = overview.days.some((day) => day.monthNumber !== overview.days[0]?.monthNumber);
   const isToday = dateKey === today;
   const prevDateKey = getPrevDietDateKey(dateKey);
   const nextDateKey = getNextDietDateKey(dateKey, today);
@@ -315,40 +318,41 @@ export function DietScreen({
         </View>
       </View>
 
-      <View testID="diet-week-card" style={styles.card}>
+      <View testID="diet-overview-card" style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>近 7 天</Text>
-          <Text testID="diet-week-summary" style={styles.weekSummary}>
-            达标 {completeDays} 天
+          <Text style={styles.cardTitle}>饮食概览</Text>
+          <Text testID="diet-overview-summary" style={styles.overviewSummary}>
+            达标 {overview.completeDays} 天
           </Text>
         </View>
 
-        <View style={styles.weekStrip}>
-          {weekDays.map((day) => {
+        <View style={styles.overviewGrid}>
+          {overview.days.map((day) => {
             const selected = day.dateKey === dateKey;
             const statusLabel =
               day.status === 'complete' ? '达标' : day.status === 'warning' ? '未达标' : '未记录';
             return (
-              <Pressable
-                key={day.dateKey}
-                testID={`diet-week-day-${day.dateKey}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${formatDietDateLabel(day.dateKey)}${day.isToday ? ' 今天' : ''}，${statusLabel}`}
-                accessibilityState={{ selected }}
-                aria-selected={selected}
-                onPress={() => onChangeDate(day.dateKey)}
-                style={({ pressed }) => [
-                  styles.weekCell,
-                  selected && styles.weekCellSelected,
-                  pressed && styles.rowPressed,
-                ]}
-              >
-                <Text style={styles.weekName}>{day.weekdayLabel}</Text>
-                <Text style={[styles.weekDate, selected && styles.weekDateSelected]}>
-                  {day.dayNumber}
-                </Text>
-                <DayDot status={day.status} dateKey={day.dateKey} styles={styles} />
-              </Pressable>
+              <View key={day.dateKey} style={styles.overviewCellWrap}>
+                <Pressable
+                  testID={`diet-overview-day-${day.dateKey}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${formatDietDateLabel(day.dateKey)}${day.isToday ? ' 今天' : ''}，${statusLabel}`}
+                  accessibilityState={{ selected }}
+                  aria-selected={selected}
+                  onPress={() => onChangeDate(day.dateKey)}
+                  style={({ pressed }) => [
+                    styles.overviewCell,
+                    selected && styles.overviewCellSelected,
+                    pressed && styles.rowPressed,
+                  ]}
+                >
+                  <Text style={styles.overviewWeekday}>{day.weekdayLabel}</Text>
+                  <Text style={[styles.overviewDate, selected && styles.overviewDateSelected]}>
+                    {showMonth ? `${day.monthNumber}/${day.dayNumber}` : day.dayNumber}
+                  </Text>
+                  <DayDot status={day.status} dateKey={day.dateKey} styles={styles} />
+                </Pressable>
+              </View>
             );
           })}
         </View>
@@ -643,36 +647,39 @@ function createStyles(colors: ThemeColors) {
     statusTextRecord: {
       color: colors.accent,
     },
-    weekSummary: {
+    overviewSummary: {
       fontSize: 12,
       lineHeight: 17,
       color: colors.textMuted,
       fontVariant: ['tabular-nums'],
     },
-    weekStrip: {
+    overviewGrid: {
       marginTop: 12,
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: 2,
+      flexWrap: 'wrap',
+      rowGap: 2,
     },
-    weekCell: {
-      flex: 1,
+    overviewCellWrap: {
+      width: '14.2857%',
+      alignItems: 'center',
+    },
+    overviewCell: {
+      width: '100%',
       maxWidth: 44,
       paddingTop: 6,
       paddingBottom: 5,
       borderRadius: 12,
       alignItems: 'center',
     },
-    weekCellSelected: {
+    overviewCellSelected: {
       backgroundColor: colors.headerSurface,
     },
-    weekName: {
+    overviewWeekday: {
       fontSize: 11,
       lineHeight: 14,
       color: colors.textMuted,
     },
-    weekDate: {
+    overviewDate: {
       marginTop: 2,
       fontSize: 14,
       lineHeight: 18,
@@ -680,7 +687,7 @@ function createStyles(colors: ThemeColors) {
       color: colors.textSecondary,
       fontVariant: ['tabular-nums'],
     },
-    weekDateSelected: {
+    overviewDateSelected: {
       color: colors.textPrimary,
       fontWeight: '600',
     },

@@ -1,4 +1,4 @@
-// 主页日期范围领域模块：快捷范围、最近天数与自定义起止日期的解析、校验、持久化格式与日期键生成；不涉及界面与存储。
+// 日期范围领域模块：快捷范围、最近天数与自定义起止日期的解析、校验、持久化格式与日期键生成，供主页和饮食概览共用；不涉及界面与存储。
 import { RECENT_DAYS } from './config';
 import { buildRecentDateKeys, type RecordsMap } from './records';
 
@@ -118,24 +118,39 @@ export function findEarliestRecordDate(
   return earliest;
 }
 
-// 把日期范围解析为表格行日期键，始终按从新到旧排列；全部范围从今天覆盖到最早一条记录
-export function resolveHomeDateKeys(
+// 把日期范围解析为日期键，始终按从新到旧排列；全部范围从今天覆盖到给定最早日期，无最早日期时仅返回今天
+export function resolveDateRangeKeys(
   selection: DateRangeSelection,
   today: string,
-  records: RecordsMap,
+  earliestAllDate?: string,
 ): string[] {
   if (selection.mode === 'recent') {
     return buildRecentDateKeys(today, clampRecentDays(selection.days));
   }
   if (selection.mode === 'all') {
-    const earliest = findEarliestRecordDate(records, today);
-    if (!earliest) return [today];
-    return buildRecentDateKeys(today, daysBetweenDateKeys(earliest, today) + 1);
+    if (
+      earliestAllDate === undefined ||
+      !isValidDateKey(earliestAllDate) ||
+      earliestAllDate < MIN_CUSTOM_DATE ||
+      earliestAllDate > today
+    ) {
+      return [today];
+    }
+    return buildRecentDateKeys(today, daysBetweenDateKeys(earliestAllDate, today) + 1);
   }
   const endDate = selection.endDate > today ? today : selection.endDate;
   if (!isValidDateKey(selection.startDate) || !isValidDateKey(endDate)) return [today];
   if (selection.startDate < MIN_CUSTOM_DATE || selection.startDate > endDate) return [today];
   return buildRecentDateKeys(endDate, daysBetweenDateKeys(selection.startDate, endDate) + 1);
+}
+
+// 主页日期范围解析为表格行日期键，全部范围从今天覆盖到最早一条记录
+export function resolveHomeDateKeys(
+  selection: DateRangeSelection,
+  today: string,
+  records: RecordsMap,
+): string[] {
+  return resolveDateRangeKeys(selection, today, findEarliestRecordDate(records, today));
 }
 
 export function formatRangeSummary(selection: DateRangeSelection): string {
@@ -151,7 +166,7 @@ export function formatRangeSummary(selection: DateRangeSelection): string {
 export function createDateRangeDraft(
   selection: DateRangeSelection,
   today: string,
-  records: RecordsMap,
+  earliestAllDate?: string,
 ): DateRangeDraft {
   const days = selection.mode === 'recent' ? clampRecentDays(selection.days) : clampRecentDays(RECENT_DAYS);
   let startDate: string;
@@ -162,7 +177,7 @@ export function createDateRangeDraft(
   } else {
     endDate = today;
     if (selection.mode === 'all') {
-      startDate = findEarliestRecordDate(records, today) ?? shiftDateKey(today, -(days - 1));
+      startDate = earliestAllDate ?? shiftDateKey(today, -(days - 1));
     } else {
       startDate = shiftDateKey(today, -(days - 1));
     }
@@ -172,7 +187,7 @@ export function createDateRangeDraft(
 }
 
 // 校验来自本地存储或外部的范围值，非法时返回 null 以回退默认范围
-export function parseHomeRangeSelection(
+export function parseDateRangeSelection(
   value: unknown,
   today: string,
 ): DateRangeSelection | null {

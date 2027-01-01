@@ -9,8 +9,9 @@ import {
   formatRangeSummary,
   isValidCustomRange,
   isValidDateKey,
-  parseHomeRangeSelection,
+  parseDateRangeSelection,
   parseRecentDays,
+  resolveDateRangeKeys,
   resolveHomeDateKeys,
   shiftCalendarMonth,
   shiftDateKey,
@@ -138,6 +139,23 @@ describe('主页日期范围生成', () => {
     ).toEqual([today]);
   });
 
+  it('通用范围解析按给定的最早日期生成全部范围，非法最早日期回退为仅今天', () => {
+    const keys = resolveDateRangeKeys({ mode: 'all' }, today, '2026-11-15');
+    expect(keys[0]).toBe(today);
+    expect(keys[keys.length - 1]).toBe('2026-11-15');
+    expect(keys).toHaveLength(daysBetweenDateKeys('2026-11-15', today) + 1);
+    expect(resolveDateRangeKeys({ mode: 'all' }, today)).toEqual([today]);
+    expect(resolveDateRangeKeys({ mode: 'all' }, today, '2027-01-02')).toEqual([today]);
+    expect(resolveDateRangeKeys({ mode: 'all' }, today, '1999-12-31')).toEqual([today]);
+    expect(resolveDateRangeKeys({ mode: 'recent', days: 7 }, today)).toHaveLength(7);
+    expect(
+      resolveDateRangeKeys(
+        { mode: 'custom', startDate: '2026-12-10', endDate: '2026-12-12' },
+        today,
+      ),
+    ).toEqual(['2026-12-12', '2026-12-11', '2026-12-10']);
+  });
+
   it('自定义范围结束日超过今天时截止到今天，起止顺序错误时安全回退', () => {
     const clamped = resolveHomeDateKeys(
       { mode: 'custom', startDate: '2026-12-20', endDate: '2027-01-05' },
@@ -191,24 +209,28 @@ describe('日期范围展示、草稿与持久化校验', () => {
   });
 
   it('生成编辑草稿：根据当前选择带入最近天数与自定义默认日期', () => {
-    const records = { '2026-11-15': { weight: 150 } };
-    expect(createDateRangeDraft({ mode: 'recent', days: 7 }, today, records)).toEqual({
+    expect(createDateRangeDraft({ mode: 'recent', days: 7 }, today)).toEqual({
       mode: 'recent',
       daysText: '7',
       startDate: '2026-12-24',
       endDate: '2026-12-30',
     });
-    expect(createDateRangeDraft({ mode: 'all' }, today, records)).toEqual({
+    expect(createDateRangeDraft({ mode: 'all' }, today, '2026-11-15')).toEqual({
       mode: 'all',
       daysText: '30',
       startDate: '2026-11-15',
+      endDate: '2026-12-30',
+    });
+    expect(createDateRangeDraft({ mode: 'all' }, today)).toEqual({
+      mode: 'all',
+      daysText: '30',
+      startDate: '2026-12-01',
       endDate: '2026-12-30',
     });
     expect(
       createDateRangeDraft(
         { mode: 'custom', startDate: '2026-12-02', endDate: '2026-12-09' },
         today,
-        records,
       ),
     ).toEqual({
       mode: 'custom',
@@ -219,33 +241,33 @@ describe('日期范围展示、草稿与持久化校验', () => {
   });
 
   it('校验本地存储的范围值，非法输入返回 null', () => {
-    expect(parseHomeRangeSelection({ mode: 'recent', days: 45 }, today)).toEqual({
+    expect(parseDateRangeSelection({ mode: 'recent', days: 45 }, today)).toEqual({
       mode: 'recent',
       days: 45,
     } satisfies DateRangeSelection);
-    expect(parseHomeRangeSelection({ mode: 'all' }, today)).toEqual({ mode: 'all' });
+    expect(parseDateRangeSelection({ mode: 'all' }, today)).toEqual({ mode: 'all' });
     expect(
-      parseHomeRangeSelection(
+      parseDateRangeSelection(
         { mode: 'custom', startDate: '2026-12-01', endDate: '2026-12-10' },
         today,
       ),
     ).toEqual({ mode: 'custom', startDate: '2026-12-01', endDate: '2026-12-10' });
 
-    expect(parseHomeRangeSelection(null, today)).toBeNull();
-    expect(parseHomeRangeSelection([], today)).toBeNull();
-    expect(parseHomeRangeSelection({ mode: 'recent', days: 0 }, today)).toBeNull();
-    expect(parseHomeRangeSelection({ mode: 'recent', days: 366 }, today)).toBeNull();
-    expect(parseHomeRangeSelection({ mode: 'recent', days: 1.5 }, today)).toBeNull();
-    expect(parseHomeRangeSelection({ mode: 'recent', days: '30' }, today)).toBeNull();
-    expect(parseHomeRangeSelection({ mode: 'other' }, today)).toBeNull();
+    expect(parseDateRangeSelection(null, today)).toBeNull();
+    expect(parseDateRangeSelection([], today)).toBeNull();
+    expect(parseDateRangeSelection({ mode: 'recent', days: 0 }, today)).toBeNull();
+    expect(parseDateRangeSelection({ mode: 'recent', days: 366 }, today)).toBeNull();
+    expect(parseDateRangeSelection({ mode: 'recent', days: 1.5 }, today)).toBeNull();
+    expect(parseDateRangeSelection({ mode: 'recent', days: '30' }, today)).toBeNull();
+    expect(parseDateRangeSelection({ mode: 'other' }, today)).toBeNull();
     expect(
-      parseHomeRangeSelection(
+      parseDateRangeSelection(
         { mode: 'custom', startDate: '2026-12-10', endDate: '2026-12-01' },
         today,
       ),
     ).toBeNull();
     expect(
-      parseHomeRangeSelection(
+      parseDateRangeSelection(
         { mode: 'custom', startDate: '2026-12-01', endDate: '2027-01-05' },
         today,
       ),

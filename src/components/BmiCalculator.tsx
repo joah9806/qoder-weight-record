@@ -1,4 +1,4 @@
-// BMI 计算组件：输入身高（自动保存上次合法输入）与体重（斤），展示 BMI 结果与中国成人体型范围；可带入最近体重，主页最新体重更新时会覆盖手动输入，不修改打卡记录。
+// BMI 计算组件：输入身高（自动保存上次合法输入）与体重（斤），展示 BMI 结果与中国成人体型范围；自动带入全部记录中的最新体重，主页最新体重更新时会覆盖手动输入，不修改打卡记录。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
@@ -238,7 +238,7 @@ export function BmiCalculator({ latestWeight, onInputFocus }: BmiCalculatorProps
   return (
     <View testID="bmi-card" style={styles.root}>
       <View style={styles.card}>
-        <Text style={styles.title}>BMI 计算</Text>
+        <Text testID="bmi-title" style={styles.title}>BMI 计算</Text>
 
         <View style={styles.field}>
           <Text style={styles.label}>身高（cm）</Text>
@@ -340,6 +340,7 @@ function createStyles(colors: ThemeColors) {
       fontSize: 20,
       lineHeight: 26,
       fontWeight: '600',
+      textAlign: 'center',
       color: colors.textPrimary,
     },
     field: {

@@ -1,4 +1,4 @@
-// 主页底部日期范围入口：展示当前主页显示范围并提供打开设置面板的入口；不读写存储。
+// 日期范围入口：展示主页或饮食页当前选择的日期范围并提供打开设置面板的入口；不读写存储。
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatRangeSummary, type DateRangeSelection } from '../dateRange';
@@ -8,16 +8,21 @@ import { useTheme } from '../useTheme';
 type DateRangeBarProps = {
   selection: DateRangeSelection;
   onPress: () => void;
+  testIDPrefix?: string;
 };
 
-export function DateRangeBar({ selection, onPress }: DateRangeBarProps) {
+export function DateRangeBar({
+  selection,
+  onPress,
+  testIDPrefix = 'home-range',
+}: DateRangeBarProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const summary = formatRangeSummary(selection);
 
   return (
     <Pressable
-      testID="home-range-trigger"
+      testID={`${testIDPrefix}-trigger`}
       accessibilityRole="button"
       accessibilityLabel={`日期范围，当前${summary}`}
       accessibilityHint="打开日期范围设置"
@@ -26,7 +31,7 @@ export function DateRangeBar({ selection, onPress }: DateRangeBarProps) {
     >
       <View style={styles.left}>
         <Text style={styles.caption}>日期范围</Text>
-        <Text testID="home-range-value" style={styles.value} numberOfLines={1}>
+        <Text testID={`${testIDPrefix}-value`} style={styles.value} numberOfLines={1}>
           {summary}
         </Text>
       </View>

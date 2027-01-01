@@ -1,19 +1,20 @@
-// 饮食领域逻辑单元测试：覆盖 16+8 窗口时间计算、跨午夜判定、三餐状态、近 7 天汇总、读写与持久化解析、主页三餐单向同步。
+// 饮食领域逻辑单元测试：覆盖 16+8 窗口时间计算、跨午夜判定、三餐状态、按日期范围的饮食概览、读写与持久化解析、主页三餐单向同步。
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_DIET_RANGE,
   DIET_MEALS,
   EMPTY_DIET_DATA,
   compareMealWithWindow,
-  countCompleteDays,
+  findEarliestDietDate,
   formatDietDateLabel,
   formatMealSummary,
   formatWindowRangeLabel,
   getCurrentTimeText,
   getDaySummary,
   getDayWindowStart,
+  getDietOverview,
   getNextDietDateKey,
   getPrevDietDateKey,
-  getWeekOverview,
   getWindowEnd,
   getWindowSegments,
   markHomeMealEaten,
@@ -127,7 +128,7 @@ describe('三餐窗口内外判定', () => {
   });
 });
 
-describe('每日汇总与近 7 天概览', () => {
+describe('每日汇总与饮食概览', () => {
   it('未记录、部分记录与全部在窗口内的状态', () => {
     const empty = summarizeDietDay(undefined, '10:00');
     expect(empty).toEqual({ recorded: 0, inWindow: 0, allInWindow: false, status: 'none' });
@@ -163,7 +164,7 @@ describe('每日汇总与近 7 天概览', () => {
     expect(getNextDietDateKey('2026-12-30', '2026-12-30')).toBeNull();
   });
 
-  it('近 7 天按从旧到新排列并统计达标天数', () => {
+  it('默认饮食概览为近 7 天，按从旧到新排列并统计达标天数', () => {
     const data: DietData = {
       defaultWindowStart: '10:00',
       days: {
@@ -175,8 +176,10 @@ describe('每日汇总与近 7 天概览', () => {
         '2026-12-30': MIXED_DAY,
       },
     };
-    const overview = getWeekOverview(data, '2026-12-30');
-    expect(overview.map((item) => item.dateKey)).toEqual([
+    expect(DEFAULT_DIET_RANGE).toEqual({ mode: 'recent', days: 7 });
+    const overview = getDietOverview(data, DEFAULT_DIET_RANGE, '2026-12-30');
+    expect(overview.totalDays).toBe(7);
+    expect(overview.days.map((item) => item.dateKey)).toEqual([
       '2026-12-24',
       '2026-12-25',
       '2026-12-26',
@@ -185,9 +188,18 @@ describe('每日汇总与近 7 天概览', () => {
       '2026-12-29',
       '2026-12-30',
     ]);
-    expect(overview.map((item) => item.dayNumber)).toEqual([24, 25, 26, 27, 28, 29, 30]);
-    expect(overview.map((item) => item.weekdayLabel)).toEqual(['四', '五', '六', '日', '一', '二', '三']);
-    expect(overview.map((item) => item.status)).toEqual([
+    expect(overview.days.map((item) => item.monthNumber)).toEqual([12, 12, 12, 12, 12, 12, 12]);
+    expect(overview.days.map((item) => item.dayNumber)).toEqual([24, 25, 26, 27, 28, 29, 30]);
+    expect(overview.days.map((item) => item.weekdayLabel)).toEqual([
+      '四',
+      '五',
+      '六',
+      '日',
+      '一',
+      '二',
+      '三',
+    ]);
+    expect(overview.days.map((item) => item.status)).toEqual([
       'complete',
       'complete',
       'none',
@@ -196,8 +208,75 @@ describe('每日汇总与近 7 天概览', () => {
       'complete',
       'warning',
     ]);
-    expect(overview.filter((item) => item.isToday).map((item) => item.dateKey)).toEqual(['2026-12-30']);
-    expect(countCompleteDays(data, '2026-12-30')).toBe(4);
+    expect(overview.days.filter((item) => item.isToday).map((item) => item.dateKey)).toEqual([
+      '2026-12-30',
+    ]);
+    expect(overview.completeDays).toBe(4);
+  });
+
+  it('饮食概览支持近 30 天、自定义起止日期与全部记录', () => {
+    const data: DietData = {
+      defaultWindowStart: '10:00',
+      days: {
+        '2026-11-01': { windowStart: '10:00', meals: {} },
+        '2026-11-20': COMPLETE_DAY,
+        '2026-12-24': COMPLETE_DAY,
+        '2026-12-27': MIXED_DAY,
+        '2026-12-28': COMPLETE_DAY,
+        '2027-01-02': COMPLETE_DAY,
+      },
+    };
+    expect(findEarliestDietDate(data, '2026-12-30')).toBe('2026-11-20');
+
+    const month = getDietOverview(data, { mode: 'recent', days: 30 }, '2026-12-30');
+    expect(month.totalDays).toBe(30);
+    expect(month.days[0].dateKey).toBe('2026-12-01');
+    expect(month.days[month.days.length - 1].dateKey).toBe('2026-12-30');
+    expect(month.completeDays).toBe(2);
+
+    const custom = getDietOverview(
+      data,
+      { mode: 'custom', startDate: '2026-11-19', endDate: '2026-11-21' },
+      '2026-12-30',
+    );
+    expect(custom.days.map((item) => item.dateKey)).toEqual([
+      '2026-11-19',
+      '2026-11-20',
+      '2026-11-21',
+    ]);
+    expect(custom.days.map((item) => item.status)).toEqual(['none', 'complete', 'none']);
+    expect(custom.completeDays).toBe(1);
+
+    const all = getDietOverview(data, { mode: 'all' }, '2026-12-30');
+    expect(all.totalDays).toBe(41);
+    expect(all.days[0].dateKey).toBe('2026-11-20');
+    expect(all.days[all.days.length - 1].dateKey).toBe('2026-12-30');
+    expect(all.days[0].monthNumber).toBe(11);
+    expect(all.days[all.days.length - 1].monthNumber).toBe(12);
+    expect(all.completeDays).toBe(3);
+  });
+
+  it('无餐次记录、非法日期与未来日期不参与最早日期，无记录时全部范围仅含今天', () => {
+    const data: DietData = {
+      defaultWindowStart: '10:00',
+      days: {
+        '2026-12-01': { windowStart: '10:00', meals: {} },
+        'bad-date': COMPLETE_DAY,
+        '2027-01-02': COMPLETE_DAY,
+      },
+    };
+    expect(findEarliestDietDate(data, '2026-12-30')).toBeUndefined();
+    expect(findEarliestDietDate(EMPTY_DIET_DATA, '2026-12-30')).toBeUndefined();
+    const all = getDietOverview(data, { mode: 'all' }, '2026-12-30');
+    expect(all.totalDays).toBe(1);
+    expect(all.completeDays).toBe(0);
+    expect(all.days[0]).toMatchObject({
+      dateKey: '2026-12-30',
+      monthNumber: 12,
+      dayNumber: 30,
+      status: 'none',
+      isToday: true,
+    });
   });
 
   it('历史日期的自定义窗口独立保留并用于当天判断', () => {

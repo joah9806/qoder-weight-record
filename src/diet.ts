@@ -1,6 +1,13 @@
-// 饮食领域模块：定义 16+8 进食窗口、餐次时间、窗口内外判定、近 7 天汇总、本地存储解析与主页三餐单向同步所需的纯函数；不涉及界面与存储读写。
-import { isValidDateKey, parseDateKey, shiftDateKey } from './dateRange';
-import { buildRecentDateKeys, type RecordsMap } from './records';
+// 饮食领域模块：定义 16+8 进食窗口、餐次时间、窗口内外判定、按日期范围汇总的饮食概览、本地存储解析与主页三餐单向同步所需的纯函数；不涉及界面与存储读写。
+import {
+  MIN_CUSTOM_DATE,
+  isValidDateKey,
+  parseDateKey,
+  resolveDateRangeKeys,
+  shiftDateKey,
+  type DateRangeSelection,
+} from './dateRange';
+import type { RecordsMap } from './records';
 
 export const DIET_MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 export type DietMeal = (typeof DIET_MEALS)[number];
@@ -16,6 +23,7 @@ export const WINDOW_STEP_MINUTES = 30;
 export const MEAL_STEP_MINUTES = 15;
 export const DEFAULT_WINDOW_START = '10:00';
 export const DIET_WEEK_DAYS = 7;
+export const DEFAULT_DIET_RANGE: DateRangeSelection = { mode: 'recent', days: DIET_WEEK_DAYS };
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -47,12 +55,19 @@ export type DietDaySummary = {
   status: DietDayStatus;
 };
 
-export type DietWeekDay = {
+export type DietOverviewDay = {
   dateKey: string;
+  monthNumber: number;
   dayNumber: number;
   weekdayLabel: string;
   status: DietDayStatus;
   isToday: boolean;
+};
+
+export type DietOverview = {
+  days: DietOverviewDay[];
+  completeDays: number;
+  totalDays: number;
 };
 
 export type WindowEnd = {
@@ -212,22 +227,40 @@ export function formatMealSummary(summary: DietDaySummary): string {
   return `${summary.inWindow} / ${summary.recorded} 在窗口内`;
 }
 
-export function getWeekOverview(data: DietData, today: string): DietWeekDay[] {
-  const dateKeys = buildRecentDateKeys(today, DIET_WEEK_DAYS).reverse();
-  return dateKeys.map((dateKey) => {
+// 最早有餐次记录的饮食日期，忽略无餐次的窗口记录、非法日期与未来日期
+export function findEarliestDietDate(data: DietData, today: string): string | undefined {
+  let earliest: string | undefined;
+  for (const [dateKey, day] of Object.entries(data.days)) {
+    if (!isValidDateKey(dateKey) || dateKey < MIN_CUSTOM_DATE || dateKey > today) continue;
+    if (!day || !DIET_MEALS.some((meal) => Boolean(day.meals[meal]))) continue;
+    if (earliest === undefined || dateKey < earliest) earliest = dateKey;
+  }
+  return earliest;
+}
+
+// 按日期范围生成饮食概览，日期从旧到新排列，点击日期可跳转查看对应饮食记录
+export function getDietOverview(
+  data: DietData,
+  selection: DateRangeSelection,
+  today: string,
+): DietOverview {
+  const dateKeys = resolveDateRangeKeys(selection, today, findEarliestDietDate(data, today)).reverse();
+  const days = dateKeys.map((dateKey) => {
     const summary = getDaySummary(data, dateKey);
     return {
       dateKey,
+      monthNumber: Number(dateKey.slice(5, 7)),
       dayNumber: Number(dateKey.slice(8)),
       weekdayLabel: formatWeekdayLabel(dateKey),
       status: summary.status,
       isToday: dateKey === today,
     };
   });
-}
-
-export function countCompleteDays(data: DietData, today: string): number {
-  return getWeekOverview(data, today).filter((day) => day.status === 'complete').length;
+  return {
+    days,
+    completeDays: days.filter((day) => day.status === 'complete').length,
+    totalDays: days.length,
+  };
 }
 
 // 修改某天窗口开始时间，同时记为后续新日期的默认窗口；已有餐次的日期保留当天自定义窗口
