@@ -1,4 +1,4 @@
-// 本地存储模块：把打卡记录、主页与饮食日期范围、饮食窗口与餐次记录、计算页身高与营养素目标以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
+// 本地存储模块：把打卡记录、主页与饮食日期范围、饮食窗口与餐次记录、计算页身高与营养素目标、自定义食物库以 JSON 形式持久化到设备，并校验读取值；不处理业务计算，后续可替换为云端实现。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseHeightInput } from './bmi';
 import {
@@ -12,6 +12,7 @@ import {
   parseDietData,
   type DietData,
 } from './diet';
+import { parseFoodList, type FoodItem } from './foods';
 import { MACRO_KEYS, parsePerKgInput, type MacroKey } from './macros';
 import { todayKey, type RecordsMap } from './records';
 
@@ -21,6 +22,7 @@ const BMI_HEIGHT_KEY = 'qoder:bmi-height:v1';
 const MACRO_RATES_KEY = 'qoder:macro-rates:v1';
 const HOME_RANGE_KEY = 'qoder:home-range:v1';
 const DIET_RANGE_KEY = 'qoder:diet-range:v1';
+const FOODS_KEY = 'qoder:foods:v1';
 let macroSaveQueue: Promise<void> = Promise.resolve();
 
 function isRecordsMap(value: unknown): value is RecordsMap {
@@ -175,5 +177,24 @@ export async function saveDietRange(selection: DateRangeSelection): Promise<void
     await AsyncStorage.setItem(DIET_RANGE_KEY, JSON.stringify(selection));
   } catch (error) {
     console.warn('[Qoder] 保存饮食日期范围失败', error);
+  }
+}
+
+export async function loadFoods(): Promise<FoodItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(FOODS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return parseFoodList(parsed);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveFoods(foods: FoodItem[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(FOODS_KEY, JSON.stringify(foods));
+  } catch (error) {
+    console.warn('[Qoder] 保存食物库失败', error);
   }
 }

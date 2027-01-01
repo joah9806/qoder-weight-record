@@ -140,7 +140,7 @@ try {
   const scrollCardToTop = (testId, bottomPadding = 72) =>
     scrollCardToTopOn(page, testId, bottomPadding);
 
-  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/计算三栏；今天排在最上面，且不显示一个月前的日期
+  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/食物/计算四栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   const appRoot = page.getByTestId('app-root');
@@ -160,34 +160,43 @@ try {
     '表头不应显示“斤”',
   );
   assert((await cellText(today, 'breakfast')) === '', '今天早餐应为空白');
+  const foodTab = page.getByTestId('tab-food');
   const homeTab = page.getByTestId('tab-home');
   const dietTab = page.getByTestId('tab-diet');
   const calcTab = page.getByTestId('tab-calc');
   assert(
-    (await homeTab.isVisible()) && (await dietTab.isVisible()) && (await calcTab.isVisible()),
-    '底部应显示“主页”“饮食”“计算”三个栏目',
+    (await homeTab.isVisible()) &&
+      (await dietTab.isVisible()) &&
+      (await foodTab.isVisible()) &&
+      (await calcTab.isVisible()),
+    '底部应显示“主页”“饮食”“食物”“计算”四个栏目',
   );
   assert(((await homeTab.textContent()) ?? '').includes('主页'), '第一栏应为“主页”');
   assert(((await dietTab.textContent()) ?? '').includes('饮食'), '第二栏应为“饮食”');
-  assert(((await calcTab.textContent()) ?? '').includes('计算'), '第三栏应为“计算”');
+  assert(((await foodTab.textContent()) ?? '').includes('食物'), '第三栏应为“食物”');
+  assert(((await calcTab.textContent()) ?? '').includes('计算'), '第四栏应为“计算”');
   const homeTabBox = await homeTab.boundingBox();
   const dietTabBox = await dietTab.boundingBox();
+  const foodTabBox = await foodTab.boundingBox();
   const calcTabBox = await calcTab.boundingBox();
   assert(
     homeTabBox !== null &&
       dietTabBox !== null &&
+      foodTabBox !== null &&
       calcTabBox !== null &&
       homeTabBox.x < dietTabBox.x &&
-      dietTabBox.x < calcTabBox.x,
-    '底部栏目顺序应为主页、饮食、计算',
+      dietTabBox.x < foodTabBox.x &&
+      foodTabBox.x < calcTabBox.x,
+    '底部栏目顺序应为主页、饮食、食物、计算',
   );
   assert((await homeTab.getAttribute('aria-selected')) === 'true', '默认应选中主页栏目');
   assert((await page.getByTestId('tab-indicator').count()) === 0, '栏目上方不应显示选中横杆');
   assert(
     (await page.getByTestId('tab-icon-home').isVisible()) &&
       (await page.getByTestId('tab-icon-diet').isVisible()) &&
+      (await page.getByTestId('tab-icon-food').isVisible()) &&
       (await page.getByTestId('tab-icon-calc').isVisible()),
-    '主页、饮食和计算栏目应显示图标',
+    '主页、饮食、食物和计算栏目应显示图标',
   );
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
@@ -202,7 +211,7 @@ try {
   assert((await cell(outOfRange, 'weight').count()) === 0, '超过最近一个月的日期不应显示');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
-  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部三栏栏目正确`);
+  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部四栏栏目正确`);
 
   // 1.1 计算栏目布局与体重趋势：体重趋势在最上方、BMI 在最下方；尚无体重记录时显示空状态
   await calcTab.click();
@@ -1890,6 +1899,272 @@ try {
     '✓ 饮食栏目：16+8 窗口按住放大与拖动调整、跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
   );
 
+  // 9.8 食物栏目：自定义食物表单校验、添加、编辑、删除、按最新添加排序与本地持久化
+  const foodScreen = page.getByTestId('food-screen');
+  const foodError = page.getByTestId('food-error');
+  const foodNameInput = page.getByTestId('food-name-input');
+  const waitForFoodTitle = async (expected) => {
+    await page.waitForFunction(
+      (text) => document.querySelector('[data-testid="food-form-title"]')?.textContent === text,
+      expected,
+      { timeout: 2000 },
+    );
+  };
+  const waitForFoodRowCount = async (expected) => {
+    await page.waitForFunction(
+      (count) => document.querySelectorAll('[data-testid^="food-row-"]').length === count,
+      expected,
+      { timeout: 2000 },
+    );
+  };
+  const fillFood = async (foodName, protein, carbs, fat) => {
+    await foodNameInput.fill(foodName);
+    await page.getByTestId('food-protein-input').fill(protein);
+    await page.getByTestId('food-carbs-input').fill(carbs);
+    await page.getByTestId('food-fat-input').fill(fat);
+  };
+  await foodTab.click();
+  await foodScreen.waitFor({ state: 'visible' });
+  assert((await foodTab.getAttribute('aria-selected')) === 'true', '点击后应选中食物栏目');
+  assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
+  assert((await dietTab.getAttribute('aria-selected')) === 'false', '饮食栏目应取消选中');
+  assert((await calcTab.getAttribute('aria-selected')) === 'false', '计算栏目应取消选中');
+  assert((await page.getByTestId('food-form-title').textContent()) === '添加食物', '食物表单默认标题应为“添加食物”');
+  assert((await page.getByTestId('food-list-title').textContent()) === '我的食物', '列表标题应为“我的食物”');
+  assert(
+    ((await page.getByTestId('food-empty').textContent()) ?? '').includes('还没有添加食物'),
+    '食物库为空时应显示空状态提示',
+  );
+  assert((await page.locator('[data-testid^="food-row-"]').count()) === 0, '初始不应显示食物列表项');
+  assert(
+    (await styleOf(page.getByTestId('food-form-card'), 'background-color')) === 'rgb(20, 28, 23)',
+    '深色模式食物卡片应使用深色表面色',
+  );
+
+  // 表单校验：空名称、全空营养素、非法数字、超范围、合计超过 100 g 与同名食物
+  await page.getByTestId('food-submit').click();
+  await foodError.waitFor({ state: 'visible' });
+  assert((await foodError.textContent()) === '请输入食物名称', '空名称应提示“请输入食物名称”');
+  await fillFood('   ', '', '', '');
+  await page.getByTestId('food-submit').click();
+  assert((await foodError.textContent()) === '请输入食物名称', '仅空白名称应按空名称校验');
+  await fillFood('鸡胸肉', '', '', '');
+  await page.getByTestId('food-submit').click();
+  assert((await foodError.textContent()) === '请至少填写一项大于 0 的营养素', '营养素全空应提示至少填写一项');
+  await page.getByTestId('food-protein-input').fill('abc');
+  await page.getByTestId('food-submit').click();
+  assert(
+    (await foodError.textContent()) === '每项营养素请输入 0 - 100 之间的克数，可保留两位小数',
+    '非数字营养素应提示 0 - 100 范围',
+  );
+  await page.getByTestId('food-protein-input').fill('');
+  await page.getByTestId('food-carbs-input').fill('100.5');
+  await page.getByTestId('food-submit').click();
+  assert(
+    (await foodError.textContent()) === '每项营养素请输入 0 - 100 之间的克数，可保留两位小数',
+    '超过 100 g 的单营养素应提示 0 - 100 范围',
+  );
+  await page.getByTestId('food-protein-input').fill('60');
+  await page.getByTestId('food-carbs-input').fill('30');
+  await page.getByTestId('food-fat-input').fill('20');
+  await page.getByTestId('food-submit').click();
+  assert(
+    (await foodError.textContent()) === '每 100 g 中蛋白质、碳水、脂肪合计不能超过 100 g',
+    '三项营养素合计超过 100 g 应提示合计上限',
+  );
+  await page.getByTestId('food-protein-input').fill('23.1');
+  await page.getByTestId('food-carbs-input').fill('0');
+  await page.getByTestId('food-fat-input').fill('1.2');
+  await page.getByTestId('food-submit').click();
+  await page.getByTestId('food-row-0').waitFor({ state: 'visible' });
+  assert((await foodError.count()) === 0, '添加成功后不应显示错误提示');
+  assert((await page.getByTestId('food-name-0').textContent()) === '鸡胸肉', '第一项应为鸡胸肉');
+  assert(
+    (await page.getByTestId('food-macros-0').textContent()) ===
+      '每 100 g · 蛋白质 23.1 g · 碳水 0 g · 脂肪 1.2 g',
+    '食物营养素摘要应显示每 100 g 的蛋白质、碳水与脂肪克数',
+  );
+  assert((await foodNameInput.inputValue()) === '', '添加成功后名称输入应清空');
+  assert(
+    (await page.getByTestId('food-protein-input').inputValue()) === '' &&
+      (await page.getByTestId('food-carbs-input').inputValue()) === '' &&
+      (await page.getByTestId('food-fat-input').inputValue()) === '',
+    '添加成功后营养素输入应清空',
+  );
+  assert((await page.getByTestId('food-empty').count()) === 0, '有食物后应隐藏空状态');
+
+  // 空营养素按 0 记录；新添加的食物排在最前；同名（忽略首尾空格）不可重复
+  await fillFood('米饭', '2.6', '25.9', '');
+  await page.getByTestId('food-submit').click();
+  await waitForFoodRowCount(2);
+  assert((await page.getByTestId('food-name-0').textContent()) === '米饭', '最新添加的食物应排在最前');
+  assert((await page.getByTestId('food-name-1').textContent()) === '鸡胸肉', '较早已添加的食物应后移');
+  assert(
+    (await page.getByTestId('food-macros-0').textContent()) ===
+      '每 100 g · 蛋白质 2.6 g · 碳水 25.9 g · 脂肪 0 g',
+    '未填写的营养素应按 0 g 显示',
+  );
+  await fillFood(' 米饭 ', '1', '0', '0');
+  await page.getByTestId('food-submit').click();
+  await foodError.waitFor({ state: 'visible' });
+  assert((await foodError.textContent()) === '已有同名食物', '同名食物应提示“已有同名食物”');
+  assert((await page.locator('[data-testid^="food-row-"]').count()) === 2, '同名食物不应被添加');
+  await fillFood('全脂牛奶', '3.2', '4.8', '3.6');
+  await page.getByTestId('food-submit').click();
+  await waitForFoodRowCount(3);
+  assert(
+    (await page.getByTestId('food-name-0').textContent()) === '全脂牛奶' &&
+      (await page.getByTestId('food-name-1').textContent()) === '米饭' &&
+      (await page.getByTestId('food-name-2').textContent()) === '鸡胸肉',
+    '食物列表应按最新添加排在最前',
+  );
+  await page.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:foods:v1');
+      if (!raw) return false;
+      try {
+        return JSON.parse(raw).length === 3;
+      } catch {
+        return false;
+      }
+    },
+    undefined,
+    { timeout: 2000 },
+  );
+  const storedFoods = await page.evaluate(() => JSON.parse(window.localStorage.getItem('qoder:foods:v1') ?? 'null'));
+  assert(
+    Array.isArray(storedFoods) &&
+      storedFoods.length === 3 &&
+      storedFoods.every(
+        (food) =>
+          typeof food.id === 'string' &&
+          food.id.startsWith('food-') &&
+          typeof food.name === 'string' &&
+          typeof food.protein === 'number' &&
+          typeof food.carbs === 'number' &&
+          typeof food.fat === 'number',
+      ),
+    '食物库应以含 id 与三项营养素的数组保存',
+  );
+  assert(
+    new Set(storedFoods.map((food) => food.id)).size === 3 &&
+      storedFoods[0].name === '全脂牛奶' &&
+      storedFoods[0].protein === 3.2 &&
+      storedFoods[0].carbs === 4.8 &&
+      storedFoods[0].fat === 3.6 &&
+      storedFoods[1].name === '米饭' &&
+      storedFoods[1].fat === 0,
+    '保存的食物顺序、数值与空项按 0 记录应正确',
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, '19-food-dark.png') });
+
+  // 编辑：回填表单并聚焦名称；同名校验忽略自身；保存后保持原位置；取消不保存
+  await page.getByTestId('food-edit-1').click();
+  await waitForFoodTitle('编辑食物');
+  assert((await page.getByTestId('food-cancel-edit')).isVisible(), '编辑状态应显示取消按钮');
+  assert((await page.getByTestId('food-submit').textContent()) === '保存修改', '编辑状态按钮应为“保存修改”');
+  assert((await foodNameInput.inputValue()) === '米饭', '编辑应回填食物名称');
+  assert(
+    (await page.getByTestId('food-protein-input').inputValue()) === '2.6' &&
+      (await page.getByTestId('food-carbs-input').inputValue()) === '25.9' &&
+      (await page.getByTestId('food-fat-input').inputValue()) === '0',
+    '编辑应回填三项营养素',
+  );
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('data-testid') === 'food-name-input',
+    undefined,
+    { timeout: 2000 },
+  );
+  await page.getByTestId('food-name-input').fill('鸡胸肉');
+  await page.getByTestId('food-submit').click();
+  await foodError.waitFor({ state: 'visible' });
+  assert((await foodError.textContent()) === '已有同名食物', '编辑为其他已有食物名称应提示重名');
+  assert((await page.getByTestId('food-form-title').textContent()) === '编辑食物', '重名失败后应保持编辑状态');
+  assert((await page.getByTestId('food-name-1').textContent()) === '米饭', '重名失败后列表不应改变');
+  await page.getByTestId('food-name-input').fill('米饭（熟）');
+  await page.getByTestId('food-protein-input').fill('2.8');
+  await page.getByTestId('food-fat-input').fill('0.3');
+  await page.getByTestId('food-submit').click();
+  await waitForFoodTitle('添加食物');
+  assert((await page.getByTestId('food-cancel-edit').count()) === 0, '保存后应退出编辑状态');
+  assert((await page.getByTestId('food-submit').textContent()) === '添加食物', '保存后按钮应恢复“添加食物”');
+  assert(
+    (await page.getByTestId('food-name-1').textContent()) === '米饭（熟）' &&
+      (await page.getByTestId('food-name-2').textContent()) === '鸡胸肉',
+    '保存修改后食物应保持在原位置',
+  );
+  assert(
+    (await page.getByTestId('food-macros-1').textContent()) ===
+      '每 100 g · 蛋白质 2.8 g · 碳水 25.9 g · 脂肪 0.3 g',
+    '保存修改后营养素摘要应更新',
+  );
+  assert((await foodNameInput.inputValue()) === '', '保存修改后表单应清空');
+  await page.getByTestId('food-edit-1').click();
+  await waitForFoodTitle('编辑食物');
+  await page.getByTestId('food-submit').click();
+  await waitForFoodTitle('添加食物');
+  assert((await page.getByTestId('food-name-1').textContent()) === '米饭（熟）', '编辑时不修改名称应可保存');
+  assert((await page.locator('[data-testid^="food-row-"]').count()) === 3, '编辑自身名称不应被误判为重复');
+
+  await page.getByTestId('food-edit-2').click();
+  await waitForFoodTitle('编辑食物');
+  await page.getByTestId('food-name-input').fill('不该保存');
+  await page.getByTestId('food-cancel-edit').click();
+  await waitForFoodTitle('添加食物');
+  assert((await page.getByTestId('food-name-2').textContent()) === '鸡胸肉', '取消编辑不应修改食物');
+  assert((await foodNameInput.inputValue()) === '', '取消编辑后表单应清空');
+
+  // 删除正在编辑的食物应移除该项并退出编辑；重新添加后刷新页面验证持久化
+  await page.getByTestId('food-edit-0').click();
+  await waitForFoodTitle('编辑食物');
+  await page.getByTestId('food-delete-0').click();
+  await waitForFoodRowCount(2);
+  assert((await page.getByTestId('food-form-title').textContent()) === '添加食物', '删除正在编辑的食物后应退出编辑');
+  assert((await foodNameInput.inputValue()) === '', '删除正在编辑的食物后表单应清空');
+  assert(
+    (await page.getByTestId('food-name-0').textContent()) === '米饭（熟）' &&
+      (await page.getByTestId('food-name-1').textContent()) === '鸡胸肉',
+    '删除后剩余食物顺序应正确',
+  );
+  await fillFood('全脂牛奶', '3.2', '4.8', '3.6');
+  await page.getByTestId('food-submit').click();
+  await waitForFoodRowCount(3);
+  await page.waitForFunction(
+    () => {
+      const raw = window.localStorage.getItem('qoder:foods:v1');
+      if (!raw) return false;
+      try {
+        const stored = JSON.parse(raw);
+        return stored.length === 3 && stored[1]?.name === '米饭（熟）' && stored[2]?.name === '鸡胸肉';
+      } catch {
+        return false;
+      }
+    },
+    undefined,
+    { timeout: 2000 },
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
+  await foodTab.click();
+  await foodScreen.waitFor({ state: 'visible' });
+  await waitForFoodRowCount(3);
+  assert(
+    (await page.getByTestId('food-name-0').textContent()) === '全脂牛奶' &&
+      (await page.getByTestId('food-name-1').textContent()) === '米饭（熟）' &&
+      (await page.getByTestId('food-name-2').textContent()) === '鸡胸肉',
+    '刷新后食物库应按保存顺序恢复',
+  );
+  assert(
+    (await page.getByTestId('food-macros-1').textContent()) ===
+      '每 100 g · 蛋白质 2.8 g · 碳水 25.9 g · 脂肪 0.3 g',
+    '刷新后编辑后的营养素应保留',
+  );
+  assert((await page.getByTestId('food-empty').count()) === 0, '刷新后不应退回空状态');
+  await calcTab.click();
+  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
+  console.log('✓ 食物栏目：表单校验、添加、编辑、删除、按最新排序、深色截图与本地持久化正常');
+
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForTimeout(250);
@@ -1940,6 +2215,36 @@ try {
   });
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(outDir, '08-light-calc.png') });
+
+  // 浅色食物栏目截图与主题校验
+  await foodTab.click();
+  await page.getByTestId('food-screen').waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
+  assert(
+    (await styleOf(page.getByTestId('food-form-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式食物卡片应为白色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('food-form-title'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式食物标题应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('food-name-0'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式食物名称应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('food-macros-0'), 'color')) === 'rgb(44, 56, 50)',
+    '浅色模式食物营养素摘要应为深色次要文字',
+  );
+  assert(
+    (await styleOf(page.getByTestId('food-delete-0').getByText('删除'), 'color')) === 'rgb(192, 57, 43)',
+    '浅色模式删除操作应使用浅色主题警示色',
+  );
+  assert(
+    (await page.getByTestId('food-name-0').textContent()) === '全脂牛奶',
+    '浅色模式应保留食物库内容',
+  );
+  await page.screenshot({ path: path.join(outDir, '20-food-light.png') });
 
   await page.getByTestId('tab-home').click();
   await cell(today, 'weight').waitFor({ state: 'visible' });

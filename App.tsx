@@ -1,4 +1,4 @@
-// 应用入口模块：加载本地记录、主页与饮食日期范围及饮食记录，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
+// 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { DateRangeBar } from './src/components/DateRangeBar';
 import { DateRangeModal } from './src/components/DateRangeModal';
 import { DietScreen } from './src/components/DietScreen';
 import { DietTimeModal } from './src/components/DietTimeModal';
+import { FoodScreen } from './src/components/FoodScreen';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import {
@@ -30,6 +31,14 @@ import {
   type DietMeal,
 } from './src/diet';
 import {
+  addFood,
+  createFoodId,
+  removeFood,
+  updateFood,
+  type FoodFields,
+  type FoodItem,
+} from './src/foods';
+import {
   type CheckField,
   type RecordsMap,
   formatShortDate,
@@ -40,10 +49,12 @@ import {
 import {
   loadDietData,
   loadDietRange,
+  loadFoods,
   loadHomeRange,
   loadRecords,
   saveDietData,
   saveDietRange,
+  saveFoods,
   saveHomeRange,
   saveRecords,
 } from './src/storage';
@@ -64,9 +75,11 @@ export default function App() {
   const [dietRange, setDietRange] = useState<DateRangeSelection>(DEFAULT_DIET_RANGE);
   const [dietRangeModalVisible, setDietRangeModalVisible] = useState(false);
   const [dietModal, setDietModal] = useState<{ dateKey: string; meal: DietMeal } | null>(null);
+  const [foods, setFoods] = useState<FoodItem[]>([]);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const loadedRef = useRef(false);
   const dietLoadedRef = useRef(false);
+  const foodsLoadedRef = useRef(false);
   const rangeTouchedRef = useRef(false);
   const dietRangeTouchedRef = useRef(false);
   const prevTodayRef = useRef(today);
@@ -114,6 +127,24 @@ export default function App() {
       void saveDietData(dietData);
     }
   }, [dietData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadFoods().then((stored) => {
+      if (cancelled) return;
+      foodsLoadedRef.current = true;
+      setFoods(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (foodsLoadedRef.current) {
+      void saveFoods(foods);
+    }
+  }, [foods]);
 
   useEffect(() => {
     let cancelled = false;
@@ -249,6 +280,18 @@ export default function App() {
     setDietModal(null);
   }, [dietModal]);
 
+  const handleAddFood = useCallback((fields: FoodFields) => {
+    setFoods((prev) => addFood(prev, fields, createFoodId(prev)));
+  }, []);
+
+  const handleUpdateFood = useCallback((id: string, fields: FoodFields) => {
+    setFoods((prev) => updateFood(prev, id, fields));
+  }, []);
+
+  const handleDeleteFood = useCallback((id: string) => {
+    setFoods((prev) => removeFood(prev, id));
+  }, []);
+
   return (
     <SafeAreaProvider>
       <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
@@ -288,6 +331,14 @@ export default function App() {
               selection={dietRange}
               onPress={() => setDietRangeModalVisible(true)}
               testIDPrefix="diet-range"
+            />
+          </View>
+          <View style={[styles.page, activeTab !== 'food' && styles.hidden]}>
+            <FoodScreen
+              foods={foods}
+              onAdd={handleAddFood}
+              onUpdate={handleUpdateFood}
+              onDelete={handleDeleteFood}
             />
           </View>
           <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
