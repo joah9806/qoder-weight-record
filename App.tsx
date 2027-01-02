@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { findLatestWeight } from './src/bmi';
@@ -86,6 +87,7 @@ export default function App() {
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
+  const swipePosition = useSharedValue(0);
   const loadedRef = useRef(false);
   const dietLoadedRef = useRef(false);
   const foodsLoadedRef = useRef(false);
@@ -373,7 +375,11 @@ export default function App() {
             dietModal === null
           }
         >
-          <SwipePages activeIndex={activeIndex} onIndexChange={handlePageIndexChange}>
+          <SwipePages
+            activeIndex={activeIndex}
+            position={swipePosition}
+            onIndexChange={handlePageIndexChange}
+          >
             <View style={styles.page}>
               <RecordTable
                 dateKeys={dateKeys}
@@ -433,6 +439,7 @@ export default function App() {
           {keyboardVisible ? null : (
             <BottomTabs
               activeTab={activeTab}
+              position={swipePosition}
               updateBadge={update.manifest !== null}
               onChange={handleTabPress}
             />

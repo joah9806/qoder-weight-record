@@ -1,4 +1,4 @@
-// 栏目分页容器组件：把五个栏目页并排放入横向轨道，手势识别、跟手位移与松手回弹/切换在 UI 线程完成；拖动时当前页与相邻页实时跟随手指移动，松手后按拖动距离或速度滑到相邻页或回弹；边界方向不产生位移，不拦截纵向滚动、按钮点击与子页面拖动，不负责栏目内容与选中状态。
+// 栏目分页容器组件：把五个栏目页并排放入横向轨道，手势识别、跟手位移与松手回弹/切换在 UI 线程完成，并通过共享页面位置同步驱动轨道与底部栏目过渡；拖动时当前页与相邻页实时跟随手指移动，松手后按拖动距离或速度滑到相邻页或回弹；边界方向不产生位移，不拦截纵向滚动、按钮点击与子页面拖动，不负责栏目内容与选中状态。
 import {
   Children,
   useCallback,
@@ -20,6 +20,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { MOTION, useReduceMotion } from '../motion';
@@ -34,13 +35,14 @@ import { SwipeDragContext } from '../swipeDrag';
 
 type SwipePagesProps = {
   activeIndex: number;
+  position: SharedValue<number>;
   onIndexChange: (index: number) => void;
   children: ReactNode;
 };
 
 const SWIPE_SETTLE_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
-export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesProps) {
+export function SwipePages({ activeIndex, position, onIndexChange, children }: SwipePagesProps) {
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const [pageWidth, setPageWidth] = useState(() => Math.max(1, windowWidth));
@@ -48,7 +50,6 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
   const pageCount = pages.length;
   const canGoPrev = activeIndex > 0;
   const canGoNext = activeIndex >= 0 && activeIndex < pageCount - 1;
-  const translateX = useSharedValue(-activeIndex * pageWidth);
   const childDragActive = useSharedValue(false);
   const dragging = useSharedValue(false);
   const touchStartX = useSharedValue(0);
@@ -91,9 +92,9 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
       }
       const goingNext = dx < 0;
       if (goingNext ? !canGoNext : !canGoPrev) return;
-      const currentTranslate = translateX.get();
-      translateX.set(currentTranslate);
-      dragOriginTranslate.set(currentTranslate);
+      const currentPosition = position.get();
+      position.set(currentPosition);
+      dragOriginTranslate.set(-currentPosition * pageWidth);
       dragging.set(true);
       GestureStateManager.activate(event.handlerTag);
     },
@@ -107,7 +108,7 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
         canGoPrev,
         canGoNext,
       );
-      translateX.set(-activeIndex * pageWidth + offset);
+      position.set(activeIndex - offset / pageWidth);
     },
     onDeactivate: (event) => {
       if (!dragging.get()) return;
@@ -126,17 +127,16 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
       const targetIndex = canceled
         ? activeIndex
         : resolveSwipeTargetIndex(activeIndex, pageCount, offset, vx, pageWidth);
-      const targetTranslate = -targetIndex * pageWidth;
       if (reduceMotion) {
-        translateX.set(targetTranslate);
+        position.set(targetIndex);
         if (targetIndex !== activeIndex) {
           scheduleOnRN(onIndexChange, targetIndex);
         }
         return;
       }
-      translateX.set(
+      position.set(
         withTiming(
-          targetTranslate,
+          targetIndex,
           { duration: MOTION.pageSettle, easing: SWIPE_SETTLE_EASING },
           (finished) => {
             if (finished && targetIndex !== activeIndex) {
@@ -153,9 +153,12 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
     },
   });
 
-  const trackStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.get() }],
-  }));
+  const trackStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: -position.get() * pageWidth }],
+    }),
+    [pageWidth, position],
+  );
 
   // 外部切换栏目（底部按钮）或容器宽度变化时直接对齐当前栏目；滑动松手触发的切换已在动画结束后对齐
   useEffect(() => {
@@ -164,14 +167,14 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
     previousWidthRef.current = pageWidth;
     previousIndexRef.current = activeIndex;
     if (!widthChanged && !indexChanged) return;
-    translateX.set(-activeIndex * pageWidth);
-  }, [activeIndex, pageWidth, translateX]);
+    position.set(activeIndex);
+  }, [activeIndex, pageWidth, position]);
 
   useEffect(
     () => () => {
-      cancelAnimation(translateX);
+      cancelAnimation(position);
     },
-    [translateX],
+    [position],
   );
 
   return (

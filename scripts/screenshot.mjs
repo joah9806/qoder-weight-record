@@ -67,20 +67,20 @@ const outOfRange = keyOfDay(-30);
 const CORS_HEADERS = { 'access-control-allow-origin': '*' };
 const latestManifest = {
   schema: 1,
-  version: '0.30.2',
-  versionCode: 6,
+  version: '0.30.3',
+  versionCode: 7,
   publishedAt: '2027-01-02T00:00:00.000Z',
   apkSize: 74000000,
   sha256: 'a'.repeat(64),
   changelog: ['支持栏目页面跟手左右滑动，松手平滑切换或回弹', '新增应用内检查更新与 APK 安装引导'],
   urls: [
-    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.2/qoder-0.30.2-android.apk',
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.3/qoder-0.30.3-android.apk',
   ],
 };
 const availableManifest = {
   schema: 1,
   version: '0.31.0',
-  versionCode: 7,
+  versionCode: 8,
   publishedAt: '2027-01-10T00:00:00.000Z',
   apkSize: 73400320,
   sha256: 'b'.repeat(64),
@@ -145,6 +145,15 @@ try {
   };
   const styleOf = (locator, property) =>
     locator.evaluate((el, prop) => window.getComputedStyle(el).getPropertyValue(prop), property);
+  const tabOverlayOpacity = async (targetPage, key) =>
+    Number(await styleOf(targetPage.getByTestId(`tab-icon-active-${key}`), 'opacity'));
+  const tabIconScale = (targetPage, key) =>
+    targetPage.getByTestId(`tab-icon-scale-${key}`).evaluate((el) => {
+      const match = /^matrix\(([^,]+)/.exec(window.getComputedStyle(el).transform);
+      return match ? Number(match[1]) : 1;
+    });
+  const tabLabelColor = (targetPage, key) =>
+    styleOf(targetPage.getByTestId(`tab-label-${key}`), 'color');
   const longPress = async (locator) => {
     const box = await locator.boundingBox();
     assert(box !== null, '长按目标应可见');
@@ -265,6 +274,25 @@ try {
       (await page.getByTestId('tab-icon-calc').isVisible()) &&
       (await page.getByTestId('tab-icon-mine').isVisible()),
     '主页、饮食、食物、计算和我的栏目应显示图标',
+  );
+  assert((await tabOverlayOpacity(page, 'home')) === 1, '默认主页图标高亮层应完全显示');
+  assert(
+    (
+      await Promise.all(
+        ['diet', 'food', 'calc', 'mine'].map((key) => tabOverlayOpacity(page, key)),
+      )
+    ).every((opacity) => opacity === 0),
+    '未选中栏目图标高亮层应隐藏',
+  );
+  assert(
+    Math.abs((await tabIconScale(page, 'home')) - 1.1) < 0.01 &&
+      Math.abs((await tabIconScale(page, 'diet')) - 1) < 0.01,
+    '默认仅主页图标略微放大，其余图标保持原始大小',
+  );
+  assert(
+    (await tabLabelColor(page, 'home')) === 'rgb(88, 214, 141)' &&
+      (await tabLabelColor(page, 'diet')) === 'rgb(147, 165, 154)',
+    '默认主页文字应使用强调色，未选中栏目文字应使用弱化色',
   );
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
@@ -2553,7 +2581,7 @@ try {
   assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
   assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
   assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
-  assert((await minePage.getByTestId('mine-version').textContent()) === '0.30.2', '关于卡片应显示版本号 0.30.2');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.30.3', '关于卡片应显示版本号 0.30.3');
   await waitForMineText('mine-update-status', '已是最新版本');
   assert(
     (await styleOf(minePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
@@ -2605,8 +2633,8 @@ try {
   const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
   const exported = JSON.parse(exportedText);
   assert(
-    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.30.2',
-    '导出文件应包含格式标识、版本与当前应用版本 0.30.2',
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.30.3',
+    '导出文件应包含格式标识、版本与当前应用版本 0.30.3',
   );
   assert(
     typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
@@ -2685,7 +2713,7 @@ try {
       format: 'lifeforce-potion-backup',
       version: 1,
       exportedAt: '2027-01-02T08:00:00.000Z',
-      appVersion: '0.30.2',
+      appVersion: '0.30.3',
       data: importedData,
     },
     null,
@@ -3082,6 +3110,52 @@ try {
       );
     }
   };
+  const readHomeDietIcons = (targetPage) =>
+    targetPage.evaluate(() => {
+      const read = (key) => {
+        const overlay = document.querySelector(`[data-testid="tab-icon-active-${key}"]`);
+        const scale = document.querySelector(`[data-testid="tab-icon-scale-${key}"]`);
+        const label = document.querySelector(`[data-testid="tab-label-${key}"]`);
+        const match = /^matrix\(([^,]+)/.exec(
+          scale ? window.getComputedStyle(scale).transform : '',
+        );
+        return {
+          opacity: overlay ? Number(window.getComputedStyle(overlay).opacity) : -1,
+          scale: match ? Number(match[1]) : 0,
+          color: label ? window.getComputedStyle(label).color : '',
+        };
+      };
+      return { home: read('home'), diet: read('diet') };
+    });
+  const assertTabHighlight = async (targetPage, activeKey, message) => {
+    try {
+      await targetPage.waitForFunction(
+        ({ keys, active }) => {
+          const accent = 'rgb(88, 214, 141)';
+          const muted = 'rgb(147, 165, 154)';
+          return keys.every((key) => {
+            const overlay = document.querySelector(`[data-testid="tab-icon-active-${key}"]`);
+            const scale = document.querySelector(`[data-testid="tab-icon-scale-${key}"]`);
+            const label = document.querySelector(`[data-testid="tab-label-${key}"]`);
+            if (!overlay || !scale || !label) return false;
+            const opacity = Number(window.getComputedStyle(overlay).opacity);
+            const match = /^matrix\(([^,]+)/.exec(window.getComputedStyle(scale).transform);
+            const iconScale = match ? Number(match[1]) : 1;
+            const color = window.getComputedStyle(label).color;
+            return key === active
+              ? Math.abs(opacity - 1) < 0.02 &&
+                  Math.abs(iconScale - 1.1) < 0.02 &&
+                  color === accent
+              : opacity < 0.02 && Math.abs(iconScale - 1) < 0.02 && color === muted;
+          });
+        },
+        { keys: tabKeys, active: activeKey },
+        { timeout: 3000 },
+      );
+    } catch {
+      throw new Error(`断言失败: ${message}`);
+    }
+  };
   const swipeBoxOn = async (targetPage) => {
     const box = await targetPage.getByTestId('swipe-pages').boundingBox();
     assert(box !== null, '应能获取栏目滑动容器位置');
@@ -3199,12 +3273,43 @@ try {
         `饮食页应随拖动从右侧部分滑入，实际左边位置 ${diet.x}`,
       );
       await assertOnlySelectedTab(swipePage, 'home');
+      const dragProgress = offset / box.width;
+      const dragIcons = await readHomeDietIcons(swipePage);
+      assert(
+        Math.abs(dragIcons.home.opacity - (1 - dragProgress)) < 0.04 &&
+          Math.abs(dragIcons.diet.opacity - dragProgress) < 0.04,
+        `拖动过程中底部图标高亮应同步分页进度，主页 ${dragIcons.home.opacity}、饮食 ${dragIcons.diet.opacity}、进度 ${dragProgress}`,
+      );
+      assert(
+        Math.abs(dragIcons.home.scale - (1 + 0.1 * (1 - dragProgress))) < 0.02 &&
+          Math.abs(dragIcons.diet.scale - (1 + 0.1 * dragProgress)) < 0.02,
+        `拖动过程中底部图标缩放应同步分页进度，主页 ${dragIcons.home.scale}、饮食 ${dragIcons.diet.scale}`,
+      );
+      assert(
+        dragIcons.home.opacity > 0.6 &&
+          dragIcons.home.opacity < 0.8 &&
+          dragIcons.diet.opacity > 0.2 &&
+          dragIcons.diet.opacity < 0.4,
+        '拖动过程中相邻栏目图标应同时呈现过渡中间态',
+      );
+      assert(
+        dragIcons.home.color !== 'rgb(88, 214, 141)' &&
+          dragIcons.home.color !== 'rgb(147, 165, 154)' &&
+          dragIcons.diet.color !== 'rgb(88, 214, 141)' &&
+          dragIcons.diet.color !== 'rgb(147, 165, 154)',
+        '拖动过程中底部文字颜色应平滑过渡而非瞬间切换',
+      );
       await swipePage.screenshot({ path: path.join(outDir, '28-swipe-drag.png') });
     },
   });
   await waitForSelectedTab(swipePage, 'diet');
   await assertOnlySelectedTab(swipePage, 'diet');
   await waitForPageAligned(swipePage, 1);
+  await assertTabHighlight(
+    swipePage,
+    'diet',
+    '滑动切换到饮食栏目后底部图标与文字高亮应仅落在饮食栏目',
+  );
 
   // 在饮食页短距离慢速右拖：饮食页跟随手指右移并露出主页，松手未达阈值回弹到饮食页
   let rightDragOffset = 0;
@@ -3236,14 +3341,31 @@ try {
         `主页应随拖动从左侧部分露出，实际左边位置 ${home.x}`,
       );
       await assertOnlySelectedTab(swipePage, 'diet');
+      const reboundProgress = offset / box.width;
+      const reboundIcons = await readHomeDietIcons(swipePage);
+      assert(
+        Math.abs(reboundIcons.diet.opacity - (1 - reboundProgress)) < 0.04 &&
+          Math.abs(reboundIcons.home.opacity - reboundProgress) < 0.04 &&
+          reboundIcons.diet.opacity > 0.75 &&
+          reboundIcons.diet.opacity < 0.9 &&
+          reboundIcons.home.opacity > 0.1 &&
+          reboundIcons.home.opacity < 0.25,
+        `未达切换阈值的拖动中底部图标应随页面部分过渡，饮食 ${reboundIcons.diet.opacity}、主页 ${reboundIcons.home.opacity}`,
+      );
     },
   });
   await assertOnlySelectedTab(swipePage, 'diet');
   await waitForPageAligned(swipePage, 1);
+  await assertTabHighlight(
+    swipePage,
+    'diet',
+    '短距离拖动回弹后底部图标与文字高亮应回到饮食栏目',
+  );
   await swipeGesture(swipePage, 'right');
   await waitForSelectedTab(swipePage, 'home');
   await assertOnlySelectedTab(swipePage, 'home');
   await waitForPageAligned(swipePage, 0);
+  await assertTabHighlight(swipePage, 'home', '滑动回到主页后底部高亮应回到主页栏目');
 
   // 纵向拖动与滚轮滚动不触发栏目切换，主页仍可正常滚动，轨道不产生横向偏移
   const homeScrollTopAt = (x, y) =>
@@ -3294,6 +3416,7 @@ try {
     await waitForSelectedTab(swipePage, target);
     await assertOnlySelectedTab(swipePage, target);
     await waitForPageAligned(swipePage, tabKeys.indexOf(target));
+    await assertTabHighlight(swipePage, target, `左滑到 ${target} 栏目后底部高亮应同步切换`);
   }
   await swipePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
 
@@ -3316,6 +3439,7 @@ try {
     await waitForSelectedTab(swipePage, target);
     await assertOnlySelectedTab(swipePage, target);
     await waitForPageAligned(swipePage, tabKeys.indexOf(target));
+    await assertTabHighlight(swipePage, target, `右滑到 ${target} 栏目后底部高亮应同步切换`);
   }
   await swipeGesture(swipePage, 'right');
   await assertOnlySelectedTab(swipePage, 'home');
@@ -3369,12 +3493,14 @@ try {
   await waitForSelectedTab(swipePage, 'food');
   await assertOnlySelectedTab(swipePage, 'food');
   await waitForPageAligned(swipePage, 2);
+  await assertTabHighlight(swipePage, 'food', '点击底部栏目跳页后底部高亮应平滑落到食物栏目');
   await swipePage.getByTestId('tab-home').click();
   await waitForSelectedTab(swipePage, 'home');
   await assertOnlySelectedTab(swipePage, 'home');
   await waitForPageAligned(swipePage, 0);
+  await assertTabHighlight(swipePage, 'home', '点击底部栏目跳页后底部高亮应平滑落到主页栏目');
   await swipeContext.close();
-  console.log('✓ 左右滑动切换栏目：页面实时跟手、相邻栏目随拖动滑入、松手切换或回弹、边界不位移、五栏顺序切换、纵向滚动与时间轴拖动不受影响、栏目状态保留');
+  console.log('✓ 左右滑动切换栏目：页面实时跟手、相邻栏目随拖动滑入、松手切换或回弹、底部图标与文字高亮随滑动进度平滑过渡、边界不位移、五栏顺序切换、纵向滚动与时间轴拖动不受影响、栏目状态保留');
 
   // 9.11 应用内更新（模拟更新清单）：自动检查、更新红点与弹窗、Web 端安装提示、24 小时节流、手动检查与失败提示
   let updateRouteMode = 'available';
@@ -3996,16 +4122,46 @@ try {
     'diet-meal-time-breakfast',
     { timeout: 3000 },
   );
-  await swipeGesture(reducedPage, 'left');
+  await swipeGesture(reducedPage, 'left', { settleDelay: 0 });
   await waitForSelectedTab(reducedPage, 'food');
   await waitForPageAligned(reducedPage, 2);
   assert(
     (await styleOf(reducedPage.getByTestId('swipe-pages'), 'opacity')) === '1',
     '减弱动效模式下滑动切换栏目应立即对齐到目标页，不保留半透明过渡',
   );
-  await swipeGesture(reducedPage, 'right');
+  const reducedIcons = await reducedPage.evaluate(() => {
+    const read = (key) =>
+      Number(
+        window.getComputedStyle(document.querySelector(`[data-testid="tab-icon-active-${key}"]`))
+          .opacity,
+      );
+    return { home: read('home'), diet: read('diet'), food: read('food') };
+  });
+  assert(
+    reducedIcons.food === 1 && reducedIcons.home === 0 && reducedIcons.diet === 0,
+    '减弱动效模式下滑动切换栏目后底部图标高亮应立即对齐目标栏目',
+  );
+  await swipeGesture(reducedPage, 'right', { settleDelay: 0 });
   await waitForSelectedTab(reducedPage, 'diet');
   await waitForPageAligned(reducedPage, 1);
+  const reducedBackIcons = await reducedPage.evaluate(() => ({
+    home: Number(
+      window.getComputedStyle(document.querySelector('[data-testid="tab-icon-active-home"]'))
+        .opacity,
+    ),
+    diet: Number(
+      window.getComputedStyle(document.querySelector('[data-testid="tab-icon-active-diet"]'))
+        .opacity,
+    ),
+    food: Number(
+      window.getComputedStyle(document.querySelector('[data-testid="tab-icon-active-food"]'))
+        .opacity,
+    ),
+  }));
+  assert(
+    reducedBackIcons.diet === 1 && reducedBackIcons.home === 0 && reducedBackIcons.food === 0,
+    '减弱动效模式下滑回饮食栏目后底部图标高亮应立即恢复饮食栏目',
+  );
   await reducedContext.close();
   console.log('✓ 减弱动效模式下打卡、体重弹窗、饮食时间弹层与左右滑动切换栏目正常');
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "生命力药水",
     "slug": "qoder-weight-record",
-    "version": "0.30.2",
+    "version": "0.30.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,7 +11,7 @@
     },
     "android": {
       "package": "com.qoder.weightrecord",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],

@@ -5,11 +5,12 @@ type TabIconProps = {
   name: 'home' | 'diet' | 'food' | 'calc' | 'mine';
   color: string;
   size?: number;
+  testID?: string;
 };
 
-export function TabIcon({ name, color, size = 22 }: TabIconProps) {
+export function TabIcon({ name, color, size = 22, testID = `tab-icon-${name}` }: TabIconProps) {
   return (
-    <Svg testID={`tab-icon-${name}`} width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Svg testID={testID} width={size} height={size} viewBox="0 0 24 24" fill="none">
       <G stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         {name === 'home' ? (
           <>
