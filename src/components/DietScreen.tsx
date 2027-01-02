@@ -35,6 +35,7 @@ import {
   useReduceMotion,
 } from '../motion';
 import { withAlpha, type ThemeColors } from '../theme';
+import { useSwipeDragFlag } from '../swipeDrag';
 import { useTheme } from '../useTheme';
 import { FeatureTabBar } from './FeatureTabBar';
 
@@ -117,6 +118,7 @@ export function DietScreen({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const reduceMotion = useReduceMotion();
+  const setSwipeDragActive = useSwipeDragFlag();
   const [activeFeature, setActiveFeature] = useState<DietFeature>('window');
   const scrollRef = useRef<ScrollViewInstance>(null);
   const segmentScale = useAnimatedValue(1);
@@ -163,6 +165,7 @@ export function DietScreen({
     dragStartXRef.current = event.nativeEvent.pageX;
     dragBaseStartRef.current = windowStart;
     lastEmittedStartRef.current = windowStart;
+    setSwipeDragActive(true);
     animateSegmentScale(SEGMENT_ACTIVE_SCALE);
   };
 
@@ -182,6 +185,7 @@ export function DietScreen({
   const finishSegmentDrag = () => {
     dragBaseStartRef.current = null;
     lastEmittedStartRef.current = null;
+    setSwipeDragActive(false);
     animateSegmentScale(1);
   };
 

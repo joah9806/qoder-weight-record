@@ -1,6 +1,7 @@
 // 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目、“我的”栏目与弹窗，处理栏目左右滑动切换、应用更新状态、饮食餐次向主页三餐的单向同步以及整体导入 / 清空后的状态刷新。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { findLatestWeight } from './src/bmi';
@@ -358,8 +359,9 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
         <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
         <KeyboardAvoidingView
           style={styles.content}
@@ -482,13 +484,17 @@ export default function App() {
             }}
           />
         ) : null}
-      </SafeAreaView>
-    </SafeAreaProvider>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    root: {
+      flex: 1,
+    },
     safeArea: {
       flex: 1,
       backgroundColor: colors.background,
