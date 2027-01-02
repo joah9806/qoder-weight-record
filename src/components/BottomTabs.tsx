@@ -1,4 +1,4 @@
-// 底部栏目组件：渲染“主页 / 饮食 / 食物 / 计算 / 我的”五个带图标的栏目入口，通过颜色反馈当前选中项并提供按压反馈；不负责栏目内容与记录数据。
+// 底部栏目组件：渲染“主页 / 饮食 / 食物 / 计算 / 我的”五个带图标的栏目入口，通过颜色反馈当前选中项、提供按压反馈并在“我的”上显示更新角标；不负责栏目内容与记录数据。
 import { useMemo } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,16 +9,19 @@ import { TabIcon } from './TabIcon';
 
 export type TabKey = 'home' | 'diet' | 'food' | 'calc' | 'mine';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'home', label: '主页' },
-  { key: 'diet', label: '饮食' },
-  { key: 'food', label: '食物' },
-  { key: 'calc', label: '计算' },
-  { key: 'mine', label: '我的' },
-];
+export const TAB_ORDER: TabKey[] = ['home', 'diet', 'food', 'calc', 'mine'];
+
+const TAB_LABELS: Record<TabKey, string> = {
+  home: '主页',
+  diet: '饮食',
+  food: '食物',
+  calc: '计算',
+  mine: '我的',
+};
 
 type BottomTabsProps = {
   activeTab: TabKey;
+  updateBadge?: boolean;
   onChange: (tab: TabKey) => void;
 };
 
@@ -26,6 +29,7 @@ type BottomTabItemProps = {
   tabKey: TabKey;
   label: string;
   active: boolean;
+  badge: boolean;
   iconColor: string;
   reduceMotion: boolean;
   styles: ReturnType<typeof createStyles>;
@@ -36,6 +40,7 @@ function BottomTabItem({
   tabKey,
   label,
   active,
+  badge,
   iconColor,
   reduceMotion,
   styles,
@@ -55,14 +60,17 @@ function BottomTabItem({
       style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
     >
       <Animated.View style={[styles.tabContent, { transform: [{ scale }] }]}>
-        <TabIcon name={tabKey} color={iconColor} size={22} />
+        <View style={styles.iconWrap}>
+          <TabIcon name={tabKey} color={iconColor} size={22} />
+          {badge ? <View testID={`tab-${tabKey}-badge`} style={styles.badge} /> : null}
+        </View>
         <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
       </Animated.View>
     </Pressable>
   );
 }
 
-export function BottomTabs({ activeTab, onChange }: BottomTabsProps) {
+export function BottomTabs({ activeTab, updateBadge = false, onChange }: BottomTabsProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -74,16 +82,17 @@ export function BottomTabs({ activeTab, onChange }: BottomTabsProps) {
       accessibilityRole="tablist"
     >
       <View style={styles.tabRow}>
-        {TABS.map((tab) => (
+        {TAB_ORDER.map((tabKey) => (
           <BottomTabItem
-            key={tab.key}
-            tabKey={tab.key}
-            label={tab.label}
-            active={tab.key === activeTab}
-            iconColor={tab.key === activeTab ? colors.accent : colors.textMuted}
+            key={tabKey}
+            tabKey={tabKey}
+            label={TAB_LABELS[tabKey]}
+            active={tabKey === activeTab}
+            badge={tabKey === 'mine' && updateBadge}
+            iconColor={tabKey === activeTab ? colors.accent : colors.textMuted}
             reduceMotion={reduceMotion}
             styles={styles}
-            onPress={() => onChange(tab.key)}
+            onPress={() => onChange(tabKey)}
           />
         ))}
       </View>
@@ -114,6 +123,23 @@ function createStyles(colors: ThemeColors) {
       alignItems: 'center',
       justifyContent: 'center',
       gap: 2,
+    },
+    iconWrap: {
+      width: 22,
+      height: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badge: {
+      position: 'absolute',
+      top: -1,
+      right: -6,
+      width: 9,
+      height: 9,
+      borderRadius: 4.5,
+      borderWidth: 1.5,
+      borderColor: colors.surface,
+      backgroundColor: colors.accent,
     },
     tabPressed: {
       backgroundColor: colors.headerSurface,

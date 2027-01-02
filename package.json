@@ -1,23 +1,25 @@
 {
   "name": "qoder",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "screenshot": "node scripts/screenshot.mjs",
+    "manifest": "node scripts/make-update-manifest.mjs",
     "lint": "expo lint"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.5",
+    "expo-application": "~58.1.2",
     "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.18",
+    "expo-intent-launcher": "~58.0.3",
     "expo-sharing": "~58.0.25",
     "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",

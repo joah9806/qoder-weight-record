@@ -1,21 +1,16 @@
-name: Build Android APK
+name: Android Test Build (debug-signed)
+
+# 手动触发的测试构建：仅产出 debug 签名的测试 APK 工件，不创建 Release、不上传 latest.json。
+# 正式发布包使用专用发布密钥在本地构建并手动发布到 GitHub Release。
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Attach the built APK to this existing (or new) GitHub Release tag, e.g. v0.3.0'
-        required: false
-        default: ''
-  push:
-    tags:
-      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-apk:
+  build-test-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -51,13 +46,12 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --console=plain
 
-      - name: Collect APK
+      - name: Collect debug-signed test APK
         run: |
           mkdir -p release
           VERSION=$(node -p "require('./package.json').version")
-          APK="release/qoder-${VERSION}-android.apk"
+          APK="release/qoder-${VERSION}-test-debug-signed.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          # Re-sign with v1 + v2 + v3 so installers that only parse JAR signatures (some OEM ROMs) can read the package
           "$APKSIGNER" sign \
             --ks android/app/debug.keystore \
             --ks-pass pass:android \
@@ -71,18 +65,9 @@ jobs:
           "$APKSIGNER" verify --verbose --min-sdk-version 23 "$APK" | grep "Verified using"
           ls -lh release
 
-      - name: Upload APK artifact
+      - name: Upload test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qoder-android-apk
-          path: release/qoder-*-android.apk
+          name: qoder-android-test-apk
+          path: release/qoder-*-test-debug-signed.apk
           if-no-files-found: error
-
-      - name: Attach APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: |
-          gh release view "$RELEASE_TAG" > /dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "生命力药水 $RELEASE_TAG" --generate-notes
-          gh release upload "$RELEASE_TAG" release/qoder-*-android.apk --clobber

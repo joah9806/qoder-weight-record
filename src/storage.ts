@@ -1,4 +1,4 @@
-// 本地存储模块：把打卡记录、主页与饮食日期范围、饮食窗口与餐次记录、计算页身高与营养素目标、自定义食物库以 JSON 形式持久化到设备，并校验读取值；同时提供全部数据的读取、整体覆盖与清空，供“我的”栏目备份与迁移使用。
+// 本地存储模块：把打卡记录、主页与饮食日期范围、饮食窗口与餐次记录、计算页身高与营养素目标、自定义食物库以 JSON 形式持久化到设备，并校验读取值；同时保存应用更新上次检查时间，并提供全部用户数据的读取、整体覆盖与清空，供“我的”栏目备份与迁移使用。
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BackupData } from './backup';
 import { parseHeightInput } from './bmi';
@@ -24,6 +24,7 @@ const MACRO_RATES_KEY = 'qoder:macro-rates:v1';
 const HOME_RANGE_KEY = 'qoder:home-range:v1';
 const DIET_RANGE_KEY = 'qoder:diet-range:v1';
 const FOODS_KEY = 'qoder:foods:v1';
+const UPDATE_CHECK_KEY = 'qoder:update-check:v1';
 const ALL_STORAGE_KEYS = [
   STORAGE_KEY,
   DIET_KEY,
@@ -208,6 +209,29 @@ export async function saveFoods(foods: FoodItem[]): Promise<void> {
   } catch (error) {
     console.warn('[Qoder] 保存食物库失败', error);
   }
+}
+
+// 上次成功检查更新的时间戳独立保存，清空用户数据时不清除，避免清空后立刻重复请求更新清单
+export async function loadUpdateCheckedAt(): Promise<number | null> {
+  try {
+    const raw = await AsyncStorage.getItem(UPDATE_CHECK_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'number' || !Number.isFinite(parsed) || parsed <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveUpdateCheckedAt(timestamp: number): Promise<void> {
+  return enqueueWrite(async () => {
+    try {
+      await AsyncStorage.setItem(UPDATE_CHECK_KEY, JSON.stringify(timestamp));
+    } catch (error) {
+      console.warn('[Qoder] 保存更新检查时间失败', error);
+    }
+  });
 }
 
 export async function loadAllData(): Promise<BackupData> {

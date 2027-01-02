@@ -1,4 +1,4 @@
-// 截图验证脚本：启动本地静态服务器加载 dist/web，用本机 Edge 以手机视口验证五个栏目（主页 / 饮食 / 食物 / 计算 / 我的）、数据导出导入与清空、录入与持久化流程并输出截图到 docs/screenshots。
+// 截图验证脚本：启动本地静态服务器加载 dist/web（仅内部验证用），用本机 Edge 以手机视口验证五个栏目（主页 / 饮食 / 食物 / 计算 / 我的）、左右滑动切换与状态保留、应用内更新（模拟更新清单）、数据导出导入与清空、录入与持久化流程并输出截图到 docs/screenshots。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,6 +63,46 @@ const fiveDaysAgo = keyOfDay(-5);
 const sixDaysAgo = keyOfDay(-6);
 const outOfRange = keyOfDay(-30);
 
+// 更新清单在测试中全部由路由拦截返回，避免访问 GitHub；默认清单与当前版本一致（已是最新版本）
+const CORS_HEADERS = { 'access-control-allow-origin': '*' };
+const latestManifest = {
+  schema: 1,
+  version: '0.29.0',
+  versionCode: 2,
+  publishedAt: '2027-01-02T00:00:00.000Z',
+  apkSize: 74000000,
+  sha256: 'a'.repeat(64),
+  changelog: ['新增左右滑动切换栏目', '新增应用内检查更新与 APK 安装引导'],
+  urls: [
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.29.0/qoder-0.29.0-android.apk',
+  ],
+};
+const availableManifest = {
+  schema: 1,
+  version: '0.30.0',
+  versionCode: 3,
+  publishedAt: '2027-01-10T00:00:00.000Z',
+  apkSize: 73400320,
+  sha256: 'b'.repeat(64),
+  changelog: [
+    '新增左右滑动切换主页、饮食、食物、计算与我的栏目',
+    '优化更新弹窗的下载进度与校验提示',
+    '修复已知问题并提升稳定性',
+  ],
+  urls: [
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.0/qoder-0.30.0-android.apk',
+  ],
+};
+const fulfillJson = (route, body, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: 'application/json',
+    headers: CORS_HEADERS,
+    body: JSON.stringify(body),
+  });
+const mockUpdateManifestRoute = (targetContext, manifest = latestManifest) =>
+  targetContext.route('**/latest.json*', (route) => fulfillJson(route, manifest));
+
 await fs.promises.mkdir(outDir, { recursive: true });
 await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
 
@@ -76,6 +116,7 @@ try {
     locale: 'zh-CN',
     colorScheme: 'dark',
   });
+  await mockUpdateManifestRoute(context);
   const page = await context.newPage();
   const errors = [];
   page.on('console', (msg) => {
@@ -2442,6 +2483,7 @@ try {
     locale: 'zh-CN',
     colorScheme: 'dark',
   });
+  await mockUpdateManifestRoute(mineContext);
   const mineSeed = {
     records: {
       [twoDaysAgo]: { weight: 152.6, breakfast: true, lunch: true },
@@ -2511,7 +2553,25 @@ try {
   assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
   assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
   assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
-  assert((await minePage.getByTestId('mine-version').textContent()) === '0.28.0', '关于卡片应显示版本号 0.28.0');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.29.0', '关于卡片应显示版本号 0.29.0');
+  await waitForMineText('mine-update-status', '已是最新版本');
+  assert(
+    (await styleOf(minePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
+    '自动检查更新已是最新版本时状态文字应使用强调色',
+  );
+  assert(
+    ((await minePage.getByTestId('mine-check-update').textContent()) ?? '') === '检查更新',
+    '未发现新版本时更新按钮应为“检查更新”',
+  );
+  assert((await minePage.getByTestId('tab-mine-badge').count()) === 0, '没有新版本时不应显示更新红点');
+  const storedUpdateCheckedAt = await minePage.evaluate(() => {
+    const raw = window.localStorage.getItem('qoder:update-check:v1');
+    return raw === null ? null : JSON.parse(raw);
+  });
+  assert(
+    typeof storedUpdateCheckedAt === 'number' && storedUpdateCheckedAt > 0,
+    '自动检查更新成功后应记录上次检查时间',
+  );
   assert((await minePage.getByTestId('mine-stat-checkin').textContent()) === '3', '打卡天数应为 3 天');
   assert((await minePage.getByTestId('mine-stat-weight').textContent()) === '2', '体重记录应为 2 条');
   assert((await minePage.getByTestId('mine-stat-meal').textContent()) === '3', '饮食餐次应为 3 餐');
@@ -2545,8 +2605,8 @@ try {
   const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
   const exported = JSON.parse(exportedText);
   assert(
-    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.28.0',
-    '导出文件应包含格式标识、版本与当前应用版本',
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.29.0',
+    '导出文件应包含格式标识、版本与当前应用版本 0.29.0',
   );
   assert(
     typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
@@ -2625,7 +2685,7 @@ try {
       format: 'lifeforce-potion-backup',
       version: 1,
       exportedAt: '2027-01-02T08:00:00.000Z',
-      appVersion: '0.28.0',
+      appVersion: '0.29.0',
       data: importedData,
     },
     null,
@@ -2923,6 +2983,14 @@ try {
       (await minePage.evaluate(() => window.localStorage.getItem('qoder:diet-range:v1'))) === null,
     '清空后身高、营养素目标与日期范围存储键应被删除',
   );
+  const updateKeyAfterClear = await minePage.evaluate(() => {
+    const raw = window.localStorage.getItem('qoder:update-check:v1');
+    return raw === null ? null : JSON.parse(raw);
+  });
+  assert(
+    typeof updateKeyAfterClear === 'number' && updateKeyAfterClear > 0,
+    '清空用户数据后应保留更新检查时间戳，避免清空后立即重复请求更新清单',
+  );
 
   await minePage.getByTestId('tab-home').click();
   await minePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible' });
@@ -2996,6 +3064,390 @@ try {
   await waitForMineText('mine-status', `已下载备份文件 ${emptyDownload.suggestedFilename()}`);
   await mineContext.close();
   console.log('✓ 我的栏目：数据概览、导出下载、导入校验与覆盖确认、清空确认、计算页重载、深浅主题与空数据导出正常');
+
+  // 9.10 左右滑动切换五个栏目：顺序切换、边界与短距离不误触、纵向滚动与时间轴拖动不受影响、栏目状态保留
+  const tabKeys = ['home', 'diet', 'food', 'calc', 'mine'];
+  const waitForSelectedTab = (targetPage, key) =>
+    targetPage.waitForFunction(
+      (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
+      `tab-${key}`,
+      { timeout: 3000 },
+    );
+  const assertOnlySelectedTab = async (targetPage, expected) => {
+    for (const key of tabKeys) {
+      const selected = await targetPage.getByTestId(`tab-${key}`).getAttribute('aria-selected');
+      assert(
+        (selected === 'true') === (key === expected),
+        `当前应仅选中 ${expected} 栏目，实际 ${key} 的 aria-selected 为 ${selected}`,
+      );
+    }
+  };
+  const swipeGesture = async (targetPage, direction, options = {}) => {
+    const { distance = 220, steps = 8, stepDelay = 0, yRatio = 0.5 } = options;
+    const box = await targetPage.getByTestId('swipe-pages').boundingBox();
+    assert(box !== null, '应能获取栏目滑动容器位置');
+    const y = Math.round(box.y + box.height * yRatio);
+    const sign = direction === 'left' ? -1 : 1;
+    const startX = Math.round(sign < 0 ? box.x + box.width - 48 : box.x + 48);
+    const endX = Math.round(startX + sign * distance);
+    await targetPage.mouse.move(startX, y);
+    await targetPage.mouse.down();
+    for (let index = 1; index <= steps; index += 1) {
+      const x = Math.round(startX + ((endX - startX) * index) / steps);
+      await targetPage.mouse.move(x, y);
+      if (stepDelay > 0) await targetPage.waitForTimeout(stepDelay);
+    }
+    if (stepDelay > 0) await targetPage.waitForTimeout(120);
+    await targetPage.mouse.up();
+    await targetPage.waitForTimeout(320);
+  };
+
+  const swipeContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+  });
+  await mockUpdateManifestRoute(swipeContext);
+  const swipePage = await swipeContext.newPage();
+  swipePage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`swipe console: ${msg.text()}`);
+  });
+  swipePage.on('pageerror', (err) => errors.push(`swipe pageerror: ${err.message}`));
+  await swipePage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  // 桌面浏览器鼠标拖动会触发原生文本选择与 dragstart，干扰手势模拟；仅测试页面禁用选择，移动端触摸不受影响
+  await swipePage.addStyleTag({
+    content: '[data-testid="swipe-pages"], [data-testid="swipe-pages"] * { -webkit-user-select: none !important; user-select: none !important; }',
+  });
+  await swipePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
+  await assertOnlySelectedTab(swipePage, 'home');
+
+  // 首页右滑（边界）与短距离慢速拖动都不应切换
+  await swipeGesture(swipePage, 'right');
+  await assertOnlySelectedTab(swipePage, 'home');
+  await swipeGesture(swipePage, 'left', { distance: 40, steps: 4, stepDelay: 60 });
+  await assertOnlySelectedTab(swipePage, 'home');
+
+  // 纵向拖动与滚轮滚动不触发栏目切换，主页仍可正常滚动
+  const homeScrollTopAt = (x, y) =>
+    swipePage.evaluate(
+      ({ px, py }) => {
+        let node = document.elementFromPoint(px, py);
+        while (node) {
+          const style = window.getComputedStyle(node);
+          if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
+            return { top: node.scrollTop, max: node.scrollHeight - node.clientHeight };
+          }
+          node = node.parentElement;
+        }
+        return null;
+      },
+      { px: x, py: y },
+    );
+  const verticalBox = await swipePage.getByTestId('swipe-pages').boundingBox();
+  assert(verticalBox !== null, '应能获取栏目滑动容器位置');
+  const verticalX = Math.round(verticalBox.x + verticalBox.width / 2);
+  const verticalStartY = Math.round(verticalBox.y + verticalBox.height * 0.62);
+  await swipePage.mouse.move(verticalX, verticalStartY);
+  await swipePage.mouse.down();
+  for (let index = 1; index <= 8; index += 1) {
+    await swipePage.mouse.move(verticalX, Math.round(verticalStartY - (verticalBox.height * 0.32 * index) / 8));
+  }
+  await swipePage.mouse.up();
+  await swipePage.waitForTimeout(320);
+  await assertOnlySelectedTab(swipePage, 'home');
+  const homeScrollBefore = await homeScrollTopAt(195, 400);
+  assert(homeScrollBefore !== null && homeScrollBefore.max > 0, '主页内容应可纵向滚动');
+  await swipePage.mouse.move(195, 400);
+  await swipePage.mouse.wheel(0, 240);
+  await swipePage.waitForTimeout(300);
+  const homeScrollAfter = await homeScrollTopAt(195, 400);
+  assert(
+    homeScrollAfter !== null && homeScrollAfter.top > homeScrollBefore.top,
+    '主页应仍可通过滚轮纵向滚动',
+  );
+  await assertOnlySelectedTab(swipePage, 'home');
+  await swipePage.mouse.wheel(0, -1000);
+  await swipePage.waitForTimeout(200);
+
+  // 依次左滑：主页 → 饮食 → 食物 → 计算 → 我的，末栏继续左滑不切换
+  for (const target of ['diet', 'food', 'calc', 'mine']) {
+    await swipeGesture(swipePage, 'left');
+    await waitForSelectedTab(swipePage, target);
+    await assertOnlySelectedTab(swipePage, target);
+  }
+  await swipePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  await swipeGesture(swipePage, 'left');
+  await assertOnlySelectedTab(swipePage, 'mine');
+  await swipePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+
+  // 依次右滑：我的 → 计算 → 食物 → 饮食 → 主页，首栏继续右滑不切换
+  for (const target of ['calc', 'food', 'diet', 'home']) {
+    await swipeGesture(swipePage, 'right');
+    await waitForSelectedTab(swipePage, target);
+    await assertOnlySelectedTab(swipePage, target);
+  }
+  await swipeGesture(swipePage, 'right');
+  await assertOnlySelectedTab(swipePage, 'home');
+
+  // 栏目状态保留：计算栏目选中 BMI 后滑走再滑回仍为 BMI
+  await swipeGesture(swipePage, 'left');
+  await waitForSelectedTab(swipePage, 'diet');
+  await swipeGesture(swipePage, 'left');
+  await waitForSelectedTab(swipePage, 'food');
+  await swipeGesture(swipePage, 'left');
+  await waitForSelectedTab(swipePage, 'calc');
+  await selectCalcFeatureOn(swipePage, 'bmi');
+  await swipePage.getByTestId('bmi-card').waitFor({ state: 'visible' });
+  await swipeGesture(swipePage, 'right');
+  await waitForSelectedTab(swipePage, 'food');
+  await swipeGesture(swipePage, 'left');
+  await waitForSelectedTab(swipePage, 'calc');
+  assert(
+    (await swipePage.getByTestId('calc-feature-bmi').getAttribute('aria-selected')) === 'true' &&
+      (await swipePage.getByTestId('bmi-card').isVisible()),
+    '滑动切换栏目后应保留计算栏目选中的 BMI 计算功能',
+  );
+
+  // 时间轴拖动保护：在饮食页按住绿色时间段拖动超过切换阈值时只调整进食窗口，不切换栏目
+  await swipeGesture(swipePage, 'right');
+  await waitForSelectedTab(swipePage, 'food');
+  await swipeGesture(swipePage, 'right');
+  await waitForSelectedTab(swipePage, 'diet');
+  await swipePage.getByTestId('diet-screen').waitFor({ state: 'visible' });
+  await dragDietWindow(swipePage, 9, 0, async () => {
+    await swipePage.waitForFunction(
+      () => document.querySelector('[data-testid="diet-window-start"]')?.textContent === '14:30',
+      undefined,
+      { timeout: 3000 },
+    );
+    await assertOnlySelectedTab(swipePage, 'diet');
+  });
+  await swipePage.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="diet-window-start"]')?.textContent === '14:30' &&
+      document.querySelector('[data-testid="diet-window-end"]')?.textContent === '22:30',
+    undefined,
+    { timeout: 3000 },
+  );
+  await assertOnlySelectedTab(swipePage, 'diet');
+  await swipeContext.close();
+  console.log('✓ 左右滑动切换栏目：五栏顺序切换、边界与短距离不误触、纵向滚动与时间轴拖动不受影响、栏目状态保留');
+
+  // 9.11 应用内更新（模拟更新清单）：自动检查、更新红点与弹窗、Web 端安装提示、24 小时节流、手动检查与失败提示
+  let updateRouteMode = 'available';
+  let updateRouteHits = 0;
+  let allowUpdateResourceErrors = false;
+  const updateContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+  });
+  await updateContext.route('**/latest.json*', (route) => {
+    updateRouteHits += 1;
+    if (updateRouteMode === 'available') return fulfillJson(route, availableManifest);
+    if (updateRouteMode === 'latest') return fulfillJson(route, latestManifest);
+    if (updateRouteMode === 'invalid') return fulfillJson(route, { schema: 1 });
+    if (updateRouteMode === 'server-error') return fulfillJson(route, { error: 'server error' }, 500);
+    return fulfillJson(route, latestManifest);
+  });
+  const updatePage = await updateContext.newPage();
+  updatePage.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    if (allowUpdateResourceErrors && text.includes('Failed to load resource')) return;
+    errors.push(`update console: ${text}`);
+  });
+  updatePage.on('pageerror', (err) => errors.push(`update pageerror: ${err.message}`));
+  const waitForUpdateText = async (testId, expected, timeout = 4000) => {
+    await updatePage.waitForFunction(
+      ({ id, text }) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === text,
+      { id: testId, text: expected },
+      { timeout },
+    );
+  };
+  await updatePage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await updatePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
+  await updatePage.getByTestId('tab-mine-badge').waitFor({ state: 'visible', timeout: 5000 });
+  assert(updateRouteHits === 1, `启动时应只自动请求一次更新清单，实际 ${updateRouteHits} 次`);
+  assert((await updatePage.getByTestId('tab-home-badge').count()) === 0, '更新红点只应显示在我的栏目');
+  await updatePage.getByTestId('tab-mine').click();
+  await updatePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  assert(
+    (await styleOf(updatePage.getByTestId('mine-update-status'), 'color')) === 'rgb(127, 181, 230)',
+    '发现新版本提示应使用信息色',
+  );
+  assert(
+    ((await updatePage.getByTestId('mine-check-update').textContent()) ?? '') === '查看更新',
+    '发现新版本后更新按钮应为“查看更新”',
+  );
+  await scrollCardToTopOn(updatePage, 'mine-about-card', 72);
+  await updatePage.screenshot({ path: path.join(outDir, '25-mine-update.png') });
+
+  // 打开更新弹窗：版本信息、更新内容与操作按钮
+  await updatePage.getByTestId('mine-check-update').click();
+  const updateSheet = updatePage.getByTestId('update-modal-sheet');
+  await updateSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await updatePage.waitForTimeout(360);
+  assert(
+    (await updatePage.getByTestId('update-modal-title').textContent()) === '发现新版本 0.30.0',
+    '更新弹窗标题应显示新版本号',
+  );
+  assert(
+    (await updatePage.getByTestId('update-modal-meta').textContent()) === '发布于 2027-01-10 · 70.0 MB',
+    '更新弹窗应显示 UTC 发布日期与安装包大小',
+  );
+  const changelogItems = [];
+  for (let index = 0; index < availableManifest.changelog.length; index += 1) {
+    changelogItems.push(
+      await updatePage.getByTestId(`update-modal-changelog-item-${index}`).textContent(),
+    );
+  }
+  assert(
+    JSON.stringify(changelogItems) === JSON.stringify(availableManifest.changelog),
+    '更新弹窗应按顺序显示全部更新内容',
+  );
+  assert(
+    (await updatePage.getByTestId('update-modal-hint').textContent()) ===
+      '下载完成后会自动校验安装包，再由系统安装器完成安装。',
+    '更新弹窗应说明下载后校验与系统安装流程',
+  );
+  assert(
+    ((await updatePage.getByTestId('update-modal-confirm').textContent()) ?? '') === '立即更新' &&
+      ((await updatePage.getByTestId('update-modal-cancel').textContent()) ?? '') === '稍后',
+    '待下载阶段应显示“立即更新”与“稍后”',
+  );
+  assert(
+    (await updatePage.getByTestId('update-modal-permission').count()) === 0,
+    '非 Android 环境不应显示安装权限设置入口',
+  );
+  await updatePage.screenshot({ path: path.join(outDir, '26-update-modal.png') });
+
+  // Web 端点击立即更新：提示仅支持 Android，可重试下载或关闭
+  await updatePage.getByTestId('update-modal-confirm').click();
+  await waitForUpdateText(
+    'update-modal-error',
+    '应用内更新仅支持 Android 设备，请前往 GitHub Releases 下载',
+  );
+  assert(
+    (await styleOf(updatePage.getByTestId('update-modal-error'), 'color')) === 'rgb(229, 128, 111)',
+    '更新失败提示应使用警示色',
+  );
+  assert(
+    ((await updatePage.getByTestId('update-modal-confirm').textContent()) ?? '') === '重试下载' &&
+      ((await updatePage.getByTestId('update-modal-cancel').textContent()) ?? '') === '关闭',
+    '下载失败后应显示“重试下载”与“关闭”',
+  );
+  assert((await updatePage.getByTestId('update-modal-status').count()) === 0, '下载失败后不应显示成功状态');
+  await updatePage.screenshot({ path: path.join(outDir, '27-update-error.png') });
+  await updatePage.getByTestId('update-modal-cancel').click();
+  await updateSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+
+  // 清空用户数据保留更新检查时间戳，24 小时内重载页面不再自动请求清单
+  const stampBeforeClear = await updatePage.evaluate(() => {
+    const raw = window.localStorage.getItem('qoder:update-check:v1');
+    return raw === null ? null : JSON.parse(raw);
+  });
+  assert(typeof stampBeforeClear === 'number' && stampBeforeClear > 0, '自动检查成功后应保存检查时间戳');
+  await updatePage.getByTestId('mine-clear-button').click();
+  await updatePage.getByTestId('mine-clear-confirm-sheet').waitFor({ state: 'visible', timeout: 3000 });
+  await updatePage.getByTestId('mine-clear-confirm-confirm').click();
+  await updatePage.getByTestId('mine-clear-confirm-sheet').waitFor({ state: 'hidden', timeout: 3000 });
+  await waitForUpdateText('mine-status', '已清空本机全部数据');
+  await updatePage.waitForFunction(
+    () => {
+      try {
+        const raw = window.localStorage.getItem('qoder:records:v1');
+        return raw === null || Object.keys(JSON.parse(raw)).length === 0;
+      } catch {
+        return false;
+      }
+    },
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await updatePage.evaluate(() => {
+      const raw = window.localStorage.getItem('qoder:update-check:v1');
+      return raw === null ? null : JSON.parse(raw);
+    })) === stampBeforeClear,
+    '清空用户数据后更新检查时间戳应保持不变',
+  );
+  await updatePage.reload({ waitUntil: 'networkidle' });
+  await updatePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
+  await updatePage.waitForTimeout(900);
+  assert(updateRouteHits === 1, `24 小时内重新打开不应再次自动请求更新清单，实际 ${updateRouteHits} 次`);
+  assert((await updatePage.getByTestId('tab-mine-badge').count()) === 0, '节流期内重新打开不应显示更新红点');
+  await updatePage.getByTestId('tab-mine').click();
+  await updatePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  assert((await updatePage.getByTestId('mine-update-status').count()) === 0, '节流期内重新打开不应显示更新状态');
+  assert(
+    ((await updatePage.getByTestId('mine-check-update').textContent()) ?? '') === '检查更新',
+    '节流期内重新打开后更新按钮应为“检查更新”',
+  );
+
+  // 手动检查：已是最新版本
+  updateRouteMode = 'latest';
+  await updatePage.getByTestId('mine-check-update').click();
+  await waitForUpdateText('mine-update-status', '已是最新版本');
+  assert(updateRouteHits === 2, `手动检查应重新请求更新清单，实际 ${updateRouteHits} 次`);
+  assert(
+    (await styleOf(updatePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
+    '手动检查已是最新版本应使用强调色提示',
+  );
+  assert(
+    ((await updatePage.getByTestId('mine-check-update').textContent()) ?? '') === '检查更新' &&
+      (await updatePage.getByTestId('update-modal-sheet').count()) === 0,
+    '已是最新版本时不应弹出更新弹窗',
+  );
+
+  // 手动检查：清单格式无效
+  updateRouteMode = 'invalid';
+  await updatePage.getByTestId('mine-check-update').click();
+  await waitForUpdateText('mine-update-status', '更新清单格式无效');
+  assert(updateRouteHits === 3, `清单无效时应请求一次更新清单，实际 ${updateRouteHits} 次`);
+  assert(
+    (await styleOf(updatePage.getByTestId('mine-update-status'), 'color')) === 'rgb(229, 128, 111)',
+    '清单无效提示应使用警示色',
+  );
+
+  // 手动检查：服务器返回 500
+  updateRouteMode = 'server-error';
+  allowUpdateResourceErrors = true;
+  await updatePage.getByTestId('mine-check-update').click();
+  await waitForUpdateText('mine-update-status', '检查更新失败，请稍后重试（500）');
+  await updatePage.waitForTimeout(200);
+  allowUpdateResourceErrors = false;
+  assert(updateRouteHits === 4, `服务端错误时应请求一次更新清单，实际 ${updateRouteHits} 次`);
+  assert(
+    (await styleOf(updatePage.getByTestId('mine-update-status'), 'color')) === 'rgb(229, 128, 111)',
+    '检查更新失败提示应使用警示色',
+  );
+
+  // 手动检查：发现新版本时直接打开更新弹窗并显示更新红点
+  updateRouteMode = 'available';
+  await updatePage.getByTestId('mine-check-update').click();
+  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  await updateSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await updatePage.waitForTimeout(320);
+  assert(updateRouteHits === 5, `手动检查发现新版本应请求一次更新清单，实际 ${updateRouteHits} 次`);
+  assert(await updatePage.getByTestId('tab-mine-badge').isVisible(), '手动检查发现新版本后应显示更新红点');
+  assert(
+    ((await updatePage.getByTestId('update-modal-cancel').textContent()) ?? '') === '稍后',
+    '手动发现新版本打开弹窗后应可稍后处理',
+  );
+  await updatePage.getByTestId('update-modal-cancel').click();
+  await updateSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  assert(
+    ((await updatePage.getByTestId('mine-check-update').textContent()) ?? '') === '查看更新',
+    '发现新版本后更新按钮应变为“查看更新”',
+  );
+  await updateContext.close();
+  console.log('✓ 应用内更新：自动检查红点与状态、更新弹窗内容、Web 端安装限制提示、清空保留检查时间、24 小时节流、手动检查最新 / 清单无效 / 服务端错误 / 发现新版本均正常');
 
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });
@@ -3153,6 +3605,7 @@ try {
     colorScheme: 'dark',
     timezoneId: 'Asia/Shanghai',
   });
+  await mockUpdateManifestRoute(oldWeightContext);
   const oldWeightRecords = {
     [keyOfDay(-60)]: { weight: 160.0 },
     [keyOfDay(-45)]: { weight: 158.8 },
@@ -3203,6 +3656,7 @@ try {
     colorScheme: 'dark',
     timezoneId: 'Asia/Shanghai',
   });
+  await mockUpdateManifestRoute(clockContext);
   const dayOne = '2026-12-29';
   const dayTwo = '2026-12-30';
   await clockContext.addInitScript(
@@ -3361,6 +3815,7 @@ try {
     colorScheme: 'dark',
     reducedMotion: 'reduce',
   });
+  await mockUpdateManifestRoute(reducedContext);
   const reducedPage = await reducedContext.newPage();
   reducedPage.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`reduced console: ${msg.text()}`);
@@ -3399,8 +3854,16 @@ try {
     'diet-meal-time-breakfast',
     { timeout: 3000 },
   );
+  await swipeGesture(reducedPage, 'left');
+  await waitForSelectedTab(reducedPage, 'food');
+  assert(
+    (await styleOf(reducedPage.getByTestId('swipe-pages'), 'opacity')) === '1',
+    '减弱动效模式下滑动切换栏目应立即完成，不保留半透明过渡',
+  );
+  await swipeGesture(reducedPage, 'right');
+  await waitForSelectedTab(reducedPage, 'diet');
   await reducedContext.close();
-  console.log('✓ 减弱动效模式下打卡、体重弹窗与饮食时间弹层正常');
+  console.log('✓ 减弱动效模式下打卡、体重弹窗、饮食时间弹层与左右滑动切换栏目正常');
 
   assert(errors.length === 0, `页面存在错误: ${errors.join('; ')}`);
   console.log('✓ 全程无控制台错误或页面异常');

@@ -1,11 +1,11 @@
-// 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目、“我的”栏目与弹窗，并处理饮食餐次向主页三餐的单向同步以及整体导入 / 清空后的状态刷新。
+// 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目、“我的”栏目与弹窗，处理栏目左右滑动切换、应用更新状态、饮食餐次向主页三餐的单向同步以及整体导入 / 清空后的状态刷新。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { findLatestWeight } from './src/bmi';
 import type { BackupData } from './src/backup';
-import { BottomTabs, type TabKey } from './src/components/BottomTabs';
+import { BottomTabs, TAB_ORDER, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
 import { DateRangeBar } from './src/components/DateRangeBar';
 import { DateRangeModal } from './src/components/DateRangeModal';
@@ -14,7 +14,9 @@ import { DietTimeModal } from './src/components/DietTimeModal';
 import { FoodScreen } from './src/components/FoodScreen';
 import { MineScreen } from './src/components/MineScreen';
 import { RecordTable } from './src/components/RecordTable';
+import { SwipePages } from './src/components/SwipePages';
 import { WeightModal } from './src/components/WeightModal';
+import type { SwipeDirection } from './src/swipe';
 import {
   DEFAULT_HOME_RANGE,
   findEarliestRecordDate,
@@ -63,11 +65,13 @@ import {
   saveRecords,
 } from './src/storage';
 import type { ThemeColors } from './src/theme';
+import { useAppUpdate } from './src/useAppUpdate';
 import { useTheme } from './src/useTheme';
 
 export default function App() {
   const { scheme, colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const update = useAppUpdate();
   const [records, setRecords] = useState<RecordsMap>({});
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [today, setToday] = useState(() => todayKey());
@@ -222,6 +226,14 @@ export default function App() {
     setRecords((prev) => toggleCheck(prev, dateKey, field));
   }, []);
 
+  const activeIndex = TAB_ORDER.indexOf(activeTab);
+
+  // 左右滑动按栏目顺序切换相邻栏目，边界处保持不变；切换时收起键盘避免输入框残留在隐藏页面
+  const handleSwipeTab = useCallback((direction: SwipeDirection) => {
+    Keyboard.dismiss();
+    setActiveTab((current) => TAB_ORDER[TAB_ORDER.indexOf(current) + direction] ?? current);
+  }, []);
+
   const closeModal = useCallback(() => setEditingDate(null), []);
 
   const closeRangeModal = useCallback(() => setRangeModalVisible(false), []);
@@ -353,61 +365,74 @@ export default function App() {
             dietModal === null
           }
         >
-          <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
-            <RecordTable
-              dateKeys={dateKeys}
-              records={records}
-              today={today}
-              editingDate={editingDate}
-              onToggle={handleToggle}
-              onEditWeight={setEditingDate}
+          <SwipePages
+            canGoPrev={activeIndex > 0}
+            canGoNext={activeIndex >= 0 && activeIndex < TAB_ORDER.length - 1}
+            onSwipe={handleSwipeTab}
+          >
+            <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
+              <RecordTable
+                dateKeys={dateKeys}
+                records={records}
+                today={today}
+                editingDate={editingDate}
+                onToggle={handleToggle}
+                onEditWeight={setEditingDate}
+              />
+              <DateRangeBar selection={range} onPress={() => setRangeModalVisible(true)} />
+            </View>
+            <View style={[styles.page, activeTab !== 'diet' && styles.hidden]}>
+              <DietScreen
+                data={dietData}
+                dateKey={dietDate}
+                today={today}
+                overviewRange={dietRange}
+                onChangeDate={handleDietChangeDate}
+                onWindowStartChange={handleDietWindowStartChange}
+                onPressMeal={handlePressDietMeal}
+              />
+              <DateRangeBar
+                selection={dietRange}
+                onPress={() => setDietRangeModalVisible(true)}
+                testIDPrefix="diet-range"
+              />
+            </View>
+            <View style={[styles.page, activeTab !== 'food' && styles.hidden]}>
+              <FoodScreen
+                foods={foods}
+                onAdd={handleAddFood}
+                onUpdate={handleUpdateFood}
+                onDelete={handleDeleteFood}
+              />
+            </View>
+            <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
+              <CalcScreen
+                records={records}
+                latestWeight={latestWeight}
+                today={today}
+                todayWeight={records[today]?.weight}
+                dataVersion={dataVersion}
+              />
+            </View>
+            <View style={[styles.page, activeTab !== 'mine' && styles.hidden]}>
+              <MineScreen
+                records={records}
+                dietData={dietData}
+                foods={foods}
+                today={today}
+                update={update}
+                onImport={handleImportData}
+                onClear={handleClearData}
+              />
+            </View>
+          </SwipePages>
+          {keyboardVisible ? null : (
+            <BottomTabs
+              activeTab={activeTab}
+              updateBadge={update.manifest !== null}
+              onChange={setActiveTab}
             />
-            <DateRangeBar selection={range} onPress={() => setRangeModalVisible(true)} />
-          </View>
-          <View style={[styles.page, activeTab !== 'diet' && styles.hidden]}>
-            <DietScreen
-              data={dietData}
-              dateKey={dietDate}
-              today={today}
-              overviewRange={dietRange}
-              onChangeDate={handleDietChangeDate}
-              onWindowStartChange={handleDietWindowStartChange}
-              onPressMeal={handlePressDietMeal}
-            />
-            <DateRangeBar
-              selection={dietRange}
-              onPress={() => setDietRangeModalVisible(true)}
-              testIDPrefix="diet-range"
-            />
-          </View>
-          <View style={[styles.page, activeTab !== 'food' && styles.hidden]}>
-            <FoodScreen
-              foods={foods}
-              onAdd={handleAddFood}
-              onUpdate={handleUpdateFood}
-              onDelete={handleDeleteFood}
-            />
-          </View>
-          <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
-            <CalcScreen
-              records={records}
-              latestWeight={latestWeight}
-              today={today}
-              todayWeight={records[today]?.weight}
-              dataVersion={dataVersion}
-            />
-          </View>
-          <View style={[styles.page, activeTab !== 'mine' && styles.hidden]}>
-            <MineScreen
-              records={records}
-              dietData={dietData}
-              foods={foods}
-              today={today}
-              onImport={handleImportData}
-              onClear={handleClearData}
-            />
-          </View>
-          {keyboardVisible ? null : <BottomTabs activeTab={activeTab} onChange={setActiveTab} />}
+          )}
         </KeyboardAvoidingView>
         {rangeModalVisible ? (
           <DateRangeModal

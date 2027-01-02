@@ -1,4 +1,4 @@
-// 我的栏目页面：展示数据概览、数据备份（导出 / 导入）与清空本机数据，并提供应用信息；导入与清空需二次确认，数据由外部传入并通过回调修改，不直接读写存储。
+// 我的栏目页面：展示数据概览、数据备份（导出 / 导入）、清空本机数据、应用信息与检查更新入口，并承载更新弹窗；导入与清空需二次确认，数据由外部传入并通过回调修改，不直接读写存储。
 import { useMemo, useState } from 'react';
 import {
   Animated,
@@ -23,8 +23,10 @@ import { usePressScaleValue, useReduceMotion } from '../motion';
 import type { RecordsMap } from '../records';
 import { calculateHealthStats, type HealthStats } from '../stats';
 import { withAlpha, type ThemeColors } from '../theme';
+import type { AppUpdateController } from '../useAppUpdate';
 import { useTheme } from '../useTheme';
 import { ConfirmModal } from './ConfirmModal';
+import { UpdateModal } from './UpdateModal';
 
 const APP_ICON = require('../../assets/icon.png');
 
@@ -33,6 +35,7 @@ type MineScreenProps = {
   dietData: DietData;
   foods: FoodItem[];
   today: string;
+  update: AppUpdateController;
   onImport: (data: BackupFile['data']) => Promise<void>;
   onClear: () => Promise<void>;
 };
@@ -138,6 +141,7 @@ export function MineScreen({
   dietData,
   foods,
   today,
+  update,
   onImport,
   onClear,
 }: MineScreenProps) {
@@ -148,6 +152,11 @@ export function MineScreen({
   const [status, setStatus] = useState<StatusMessage | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const busy = busyKind !== null;
+  const {
+    scale: updateButtonScale,
+    onPressIn: handleUpdatePressIn,
+    onPressOut: handleUpdatePressOut,
+  } = usePressScaleValue(0.97, reduceMotion);
 
   const stats: HealthStats = useMemo(
     () => calculateHealthStats(records, dietData, foods),
@@ -241,6 +250,11 @@ export function MineScreen({
   const exportLabel = busyKind === 'export' ? '导出中…' : '导出数据';
   const importLabel = busyKind === 'pick' ? '读取中…' : busyKind === 'import' ? '导入中…' : '导入数据';
   const clearLabel = busyKind === 'clear' ? '清空中…' : '清空本机数据';
+  const updateAvailable = update.manifest !== null;
+  const checkingUpdate = update.stage === 'checking';
+  const updateButtonLabel = updateAvailable ? '查看更新' : checkingUpdate ? '检查中…' : '检查更新';
+  const updateButtonDisabled = checkingUpdate && !updateAvailable;
+  const updateStatus = update.status;
 
   return (
     <>
@@ -373,9 +387,39 @@ export function MineScreen({
             <View style={styles.aboutDivider} />
             <View style={styles.aboutRow}>
               <Text style={styles.aboutLabel}>版本</Text>
-              <Text testID="mine-version" style={styles.aboutValue}>
-                {APP_VERSION}
-              </Text>
+              <View style={styles.versionActions}>
+                <Text testID="mine-version" style={styles.aboutValue}>
+                  {APP_VERSION}
+                </Text>
+                <Pressable
+                  testID="mine-check-update"
+                  accessibilityRole="button"
+                  accessibilityLabel={updateButtonLabel}
+                  accessibilityState={{ disabled: updateButtonDisabled }}
+                  disabled={updateButtonDisabled}
+                  onPress={update.checkManually}
+                  onPressIn={updateButtonDisabled ? undefined : handleUpdatePressIn}
+                  onPressOut={updateButtonDisabled ? undefined : handleUpdatePressOut}
+                >
+                  <Animated.View
+                    style={[
+                      styles.updateButton,
+                      updateAvailable && styles.updateButtonActive,
+                      updateButtonDisabled && styles.updateButtonDisabled,
+                      { transform: [{ scale: updateButtonScale }] },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.updateButtonText,
+                        updateAvailable && styles.updateButtonTextActive,
+                      ]}
+                    >
+                      {updateButtonLabel}
+                    </Text>
+                  </Animated.View>
+                </Pressable>
+              </View>
             </View>
             <View style={styles.aboutDivider} />
             <View style={styles.aboutRow}>
@@ -383,8 +427,25 @@ export function MineScreen({
               <Text style={styles.aboutValue}>仅保存在本机</Text>
             </View>
           </View>
+          {updateStatus ? (
+            <Text
+              testID="mine-update-status"
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.updateStatus,
+                updateStatus.kind === 'error'
+                  ? styles.statusError
+                  : updateStatus.kind === 'success'
+                    ? styles.statusSuccess
+                    : styles.updateStatusInfo,
+              ]}
+            >
+              {updateStatus.text}
+            </Text>
+          ) : null}
           <Text style={styles.aboutNote}>
-            所有数据只保存在当前设备，不会上传网络。卸载应用或清除应用数据前，请先导出备份。
+            所有健康数据只保存在当前设备，不会上传网络。检查更新时仅从 GitHub
+            获取更新清单和安装包，不包含任何个人数据。卸载应用或清除应用数据前，请先导出备份。
           </Text>
         </View>
       </ScrollView>
@@ -417,6 +478,22 @@ export function MineScreen({
           destructive
           onCancel={() => setPending(null)}
           onConfirm={handleConfirmPending}
+        />
+      ) : null}
+
+      {update.modalVisible && update.manifest ? (
+        <UpdateModal
+          manifest={update.manifest}
+          stage={update.stage}
+          progress={update.progress}
+          errorMessage={update.errorMessage}
+          errorAction={update.errorAction}
+          androidInstallSupported={update.androidInstallSupported}
+          onClose={update.closeModal}
+          onDownload={update.startDownload}
+          onCancelDownload={update.cancelDownload}
+          onInstall={update.installApk}
+          onOpenPermissionSettings={update.openPermissionSettings}
         />
       ) : null}
     </>
@@ -630,6 +707,45 @@ function createStyles(colors: ThemeColors) {
       fontWeight: '500',
       color: colors.textPrimary,
       fontVariant: ['tabular-nums'],
+    },
+    versionActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    updateButton: {
+      minHeight: 32,
+      borderRadius: 16,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: withAlpha(colors.accent, 0.45),
+      backgroundColor: withAlpha(colors.accent, 0.12),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    updateButtonActive: {
+      borderColor: colors.accent,
+      backgroundColor: colors.accent,
+    },
+    updateButtonDisabled: {
+      opacity: 0.55,
+    },
+    updateButtonText: {
+      fontSize: 12,
+      lineHeight: 17,
+      fontWeight: '600',
+      color: colors.accent,
+    },
+    updateButtonTextActive: {
+      color: colors.accentText,
+    },
+    updateStatus: {
+      marginTop: 10,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    updateStatusInfo: {
+      color: colors.info,
     },
     aboutNote: {
       marginTop: 8,
