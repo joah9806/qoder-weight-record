@@ -106,7 +106,7 @@ npm start
 npm run typecheck   # TypeScript 类型检查
 npm run lint        # ESLint 检查
 npm test            # 单元测试（日期范围、打卡切换、体重校验、BMI 与全量最新体重、每日营养素与食物换算、体重趋势、16+8 饮食与按范围概览、自定义食物库、深浅主题、我的数据概览、备份格式校验与导入清洗、栏目跟手滑动手势（手势接管、拖动偏移限制、松手距离与速度判定、目标栏目计算）、更新清单校验与版本比较、24 小时检查节流、安装包大小与日期格式化、应用名称与版本一致性等）
-npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、五个底部栏目、左右滑动切换栏目（页面实时跟手、相邻栏目随拖动滑入、松手切换或回弹、边界不位移、五栏顺序切换、纵向滚动与时间轴拖动保护、栏目状态保留、底部栏目直接跳转）、计算栏目与饮食栏目顶部按钮切换、时间轴按住放大与拖动、焦点归还、饮食栏与主页同步、食物库添加/编辑/删除/持久化、我的栏目导出下载 / 导入校验与确认覆盖 / 清空确认与计算页重载 / 深浅主题 / 空数据导出、应用内更新（模拟清单下的自动检查红点、更新弹窗、Web 端安装限制提示、清空保留检查时间、24 小时节流、手动检查最新 / 清单无效 / 服务端错误 / 发现新版本）及减弱动效
+npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、五个底部栏目、左右滑动切换栏目（页面实时跟手且无反向跳动、相邻栏目随拖动滑入、松手切换或回弹、边界不位移、五栏顺序切换、纵向滚动与时间轴拖动保护、栏目状态保留、底部栏目直接跳转）、计算栏目与饮食栏目顶部按钮切换、时间轴按住放大与拖动、焦点归还、饮食栏与主页同步、食物库添加/编辑/删除/持久化、我的栏目导出下载 / 导入校验与确认覆盖 / 清空确认与计算页重载 / 深浅主题 / 空数据导出、应用内更新（模拟清单下的自动检查红点、更新弹窗、Web 端安装限制提示、清空保留检查时间、24 小时节流、手动检查最新 / 清单无效 / 服务端错误 / 发现新版本）及减弱动效
 ```
 
 以上检查（除 `npm test` 的纯函数单元测试外）均在 Web 内部构建与浏览器环境中执行；**未在 Android 真机或模拟器上实测**，Android 端的更新清单拉取、APK 下载与进度、SHA-256 校验、系统安装器调起、未知来源安装授权、覆盖安装以及真机上的栏目跟手滑动、120 Hz 屏幕下的实际帧率与松手手感需要安装 APK 后在 Android 设备上验证。
@@ -120,14 +120,14 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 ```json
 {
   "schema": 1,
-  "version": "0.30.1",
-  "versionCode": 5,
+  "version": "0.30.2",
+  "versionCode": 6,
   "publishedAt": "2027-01-02T10:00:00.000Z",
   "apkSize": 73400320,
   "sha256": "64位小写十六进制SHA-256",
   "changelog": ["更新说明第一条", "更新说明第二条"],
   "urls": [
-    "https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.1/qoder-0.30.1-android.apk"
+    "https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.2/qoder-0.30.2-android.apk"
   ]
 }
 ```
@@ -138,8 +138,8 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ```bash
 node scripts/make-update-manifest.mjs \
-  --apk release/qoder-0.30.1-android.apk \
-  --changelog "栏目左右滑动改为 UI 线程手势与动画，提升高刷新率屏幕跟手流畅度"
+  --apk release/qoder-0.30.2-android.apk \
+  --changelog "修复栏目左右滑动启动时向反方向跳动的问题"
 ```
 
 可选参数：`--version`（默认读取 `package.json`）、`--version-code`（默认读取 `app.json`）、`--published-at`（默认当前时间）、`--tag`（默认 `v<version>`）、`--url`（可重复传入多个 https 镜像地址，不传则使用 GitHub Release 默认地址）、`--out`（默认 `release/latest.json`）。
@@ -153,8 +153,8 @@ node scripts/make-update-manifest.mjs \
 
 ### 当前发布产物
 
-- `release/qoder-0.30.1-android.apk`：Android 安装包（release 构建，使用专用发布密钥签名），上传至 GitHub Release `v0.30.1`。
-- `release/latest.json`：v0.30.1 更新清单（含 APK 大小、SHA-256、更新说明与 GitHub 下载地址），上传至 GitHub Release `v0.30.1`。
+- `release/qoder-0.30.2-android.apk`：Android 安装包（release 构建，使用专用发布密钥签名），上传至 GitHub Release `v0.30.2`。
+- `release/latest.json`：v0.30.2 更新清单（含 APK 大小、SHA-256、更新说明与 GitHub 下载地址），上传至 GitHub Release `v0.30.2`。
 - 不再生成或上传 Web 预览包。
 
 GitHub Releases 页面：https://github.com/joah9806/qoder-weight-record/releases
@@ -168,7 +168,7 @@ Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/as
 ```text
 App.tsx                              应用入口：加载记录、日期范围、饮食数据与自定义食物库，维护“今天”滚动更新，使用 GestureHandlerRootView 包裹根视图并组合五个栏目（外层 SwipePages 左右滑动切换）、弹窗与更新控制器，处理饮食向主页三餐的单向同步以及整体导入 / 清空后的状态刷新
 index.ts                             Expo 根组件注册
-app.json                             应用元信息与版本号（name 生命力药水，version 0.30.1，versionCode 5），系统外观设为自动，Android 权限声明 REQUEST_INSTALL_PACKAGES，expo-splash-screen 插件将启动背景设为纯白 #ffffff，expo-sharing 插件用于原生端分享备份文件；无 Web 发布配置
+app.json                             应用元信息与版本号（name 生命力药水，version 0.30.2，versionCode 6），系统外观设为自动，Android 权限声明 REQUEST_INSTALL_PACKAGES，expo-splash-screen 插件将启动背景设为纯白 #ffffff，expo-sharing 插件用于原生端分享备份文件；无 Web 发布配置
 assets/                              像素风生命力药水图标：应用图标与 Android 自适应前景 / 单色图标
 src/config.ts                        应用名称、版本号、Android 包名、更新清单地址与主页默认最近显示天数配置（APP_NAME、APP_VERSION、ANDROID_PACKAGE_NAME、UPDATE_MANIFEST_URL、RECENT_DAYS）
 src/records.ts                       领域纯函数：打卡切换、体重校验与格式化
@@ -235,4 +235,4 @@ docs/screenshots/                    README 截图
 
 记录以 `{ "YYYY-MM-DD": { weight, breakfast, lunch, dinner, cardio, strength } }` 的 JSON 形式保存在 AsyncStorage 的 `qoder:records:v1` 键下。表格展示范围由用户选择的日期范围决定，更早的记录不会删除；日期作为主键，后续接入云端时可直接在此基础上做同步。主页日期范围保存在 `qoder:home-range:v1` 键下，饮食概览日期范围独立保存在 `qoder:diet-range:v1` 键下，取值均为 `{ "mode": "recent", "days": 30 }`、`{ "mode": "all" }` 或 `{ "mode": "custom", "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD" }`，读取时会按当天日期校验，主页非法值回退为默认近 30 天，饮食非法值回退为默认近 7 天。计算页上次输入的合法身高保存在 `qoder:bmi-height:v1` 键下，输入清空时会删除该键。每日营养素三个目标的上次合法输入以 `{ "protein": "0.8", "carbs": "1.2", "fat": "0.5" }` 的形式保存在 `qoder:macro-rates:v1` 键下，单个字段清空时只移除该字段，重新打开后该字段恢复默认值。饮食记录保存在 `qoder:diet:v1` 键下，格式为 `{ "defaultWindowStart": "10:00", "days": { "YYYY-MM-DD": { "windowStart": "10:00", "meals": { "breakfast": "09:40", "lunch": "12:25", "dinner": "17:35" } } } }`；窗口时间只接受 30 分钟刻度，餐次时间只接受 24 小时制 HH:MM，读取时忽略非法日期、未知餐次与非法时间，非法默认窗口回退为 10:00。自定义食物库保存在 `qoder:foods:v1` 键下，格式为 `[{ "id": "food-...", "name": "鸡胸肉", "protein": 23.1, "carbs": 0, "fat": 1.2 }]`（按最新添加排在最前，营养素为每 100 g 的克数）；读取时会跳过名称为空或超长、id 重复、营养素超出 0–100 或小数超过两位、合计为 0 或超过 100 g 的条目。上次成功检查更新的时间戳以毫秒数保存在 `qoder:update-check:v1` 键下，仅用于 24 小时自动检查节流，不属于用户数据、不会写入备份，清空本机数据时也保持不变。检查更新时只请求更新清单与安装包，不上传任何健康数据或个人信息；应用内更新不会在后台自动下载安装包，下载与安装均需用户点击确认。
 
-“我的”栏目导出的备份文件为 UTF-8 JSON：`{ "format": "lifeforce-potion-backup", "version": 1, "exportedAt": "2027-01-02T08:00:00.000Z", "appVersion": "0.30.1", "data": { "records": {...}, "diet": {...}, "foods": [...], "settings": { "bmiHeight": "", "macroRates": {...}, "homeRange": {...}, "dietRange": {...} } } }`。导入时会去除 UTF-8 BOM 并逐项校验清洗：格式标识或版本号不符、顶层数据全缺失、记录 / 饮食 / 食物 / 设置结构非法或文件超过 2 MB 时拒绝导入；缺失的顶层分区按空数据与默认设置处理。导入确认后覆盖全部 7 个用户数据存储键；清空本机数据会删除全部 7 个用户数据存储键并重置界面状态，随后界面保存空数据时只重新写入空的打卡、饮食与食物记录，身高、营养素目标与日期范围键保持删除状态，更新检查时间戳键 `qoder:update-check:v1` 保留。
+“我的”栏目导出的备份文件为 UTF-8 JSON：`{ "format": "lifeforce-potion-backup", "version": 1, "exportedAt": "2027-01-02T08:00:00.000Z", "appVersion": "0.30.2", "data": { "records": {...}, "diet": {...}, "foods": [...], "settings": { "bmiHeight": "", "macroRates": {...}, "homeRange": {...}, "dietRange": {...} } } }`。导入时会去除 UTF-8 BOM 并逐项校验清洗：格式标识或版本号不符、顶层数据全缺失、记录 / 饮食 / 食物 / 设置结构非法或文件超过 2 MB 时拒绝导入；缺失的顶层分区按空数据与默认设置处理。导入确认后覆盖全部 7 个用户数据存储键；清空本机数据会删除全部 7 个用户数据存储键并重置界面状态，随后界面保存空数据时只重新写入空的打卡、饮食与食物记录，身高、营养素目标与日期范围键保持删除状态，更新检查时间戳键 `qoder:update-check:v1` 保留。

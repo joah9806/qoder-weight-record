@@ -67,20 +67,20 @@ const outOfRange = keyOfDay(-30);
 const CORS_HEADERS = { 'access-control-allow-origin': '*' };
 const latestManifest = {
   schema: 1,
-  version: '0.30.1',
-  versionCode: 5,
+  version: '0.30.2',
+  versionCode: 6,
   publishedAt: '2027-01-02T00:00:00.000Z',
   apkSize: 74000000,
   sha256: 'a'.repeat(64),
   changelog: ['支持栏目页面跟手左右滑动，松手平滑切换或回弹', '新增应用内检查更新与 APK 安装引导'],
   urls: [
-    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.1/qoder-0.30.1-android.apk',
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.2/qoder-0.30.2-android.apk',
   ],
 };
 const availableManifest = {
   schema: 1,
   version: '0.31.0',
-  versionCode: 6,
+  versionCode: 7,
   publishedAt: '2027-01-10T00:00:00.000Z',
   apkSize: 73400320,
   sha256: 'b'.repeat(64),
@@ -2553,7 +2553,7 @@ try {
   assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
   assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
   assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
-  assert((await minePage.getByTestId('mine-version').textContent()) === '0.30.1', '关于卡片应显示版本号 0.30.1');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.30.2', '关于卡片应显示版本号 0.30.2');
   await waitForMineText('mine-update-status', '已是最新版本');
   assert(
     (await styleOf(minePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
@@ -2605,8 +2605,8 @@ try {
   const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
   const exported = JSON.parse(exportedText);
   assert(
-    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.30.1',
-    '导出文件应包含格式标识、版本与当前应用版本 0.30.1',
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.30.2',
+    '导出文件应包含格式标识、版本与当前应用版本 0.30.2',
   );
   assert(
     typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
@@ -2685,7 +2685,7 @@ try {
       format: 'lifeforce-potion-backup',
       version: 1,
       exportedAt: '2027-01-02T08:00:00.000Z',
-      appVersion: '0.30.1',
+      appVersion: '0.30.2',
       data: importedData,
     },
     null,
@@ -3112,6 +3112,7 @@ try {
       stepDelay = 0,
       yRatio = 0.5,
       settleDelay = 360,
+      afterStep,
       beforeRelease,
     } = options;
     const box = await swipeBoxOn(targetPage);
@@ -3125,6 +3126,7 @@ try {
       const x = Math.round(startX + ((endX - startX) * index) / steps);
       await targetPage.mouse.move(x, y);
       if (stepDelay > 0) await targetPage.waitForTimeout(stepDelay);
+      if (afterStep) await afterStep({ box, index, x, dx: x - startX });
     }
     if (stepDelay > 0) await targetPage.waitForTimeout(stepDelay);
     if (beforeRelease) await beforeRelease({ box, startX, endX, y, sign });
@@ -3167,15 +3169,27 @@ try {
   await waitForPageAligned(swipePage, 0);
 
   // 按住向左拖动：主页实时跟随手指左移，饮食页紧贴主页从右侧一起滑入并部分可见
+  let leftDragOffset = 0;
   await swipeGesture(swipePage, 'left', {
     distance: 150,
     steps: 10,
+    stepDelay: 30,
     settleDelay: 0,
+    afterStep: async ({ box, index }) => {
+      const home = await pageBoxOn(swipePage, 0);
+      const offset = box.x - home.x;
+      assert(offset >= -0.6, `左拖第 ${index} 步主页不应向反方向移动，实际位移 ${offset}`);
+      assert(
+        offset >= leftDragOffset - 0.6,
+        `左拖第 ${index} 步主页位移应持续向前，上一步 ${leftDragOffset}，当前 ${offset}`,
+      );
+      leftDragOffset = offset;
+    },
     beforeRelease: async ({ box }) => {
       const home = await pageBoxOn(swipePage, 0);
       const diet = await pageBoxOn(swipePage, 1);
       const offset = box.x - home.x;
-      assert(offset >= 90 && offset <= 140, `按住左拖时主页应随手指实时左移，实际位移 ${offset}`);
+      assert(offset >= 105 && offset <= 130, `按住左拖时主页应随手指实时左移，实际位移 ${offset}`);
       assert(
         Math.abs(diet.x - home.x - box.width) < 1,
         '饮食页应紧贴主页一起横向移动，不能与当前页分离',
@@ -3193,15 +3207,26 @@ try {
   await waitForPageAligned(swipePage, 1);
 
   // 在饮食页短距离慢速右拖：饮食页跟随手指右移并露出主页，松手未达阈值回弹到饮食页
+  let rightDragOffset = 0;
   await swipeGesture(swipePage, 'right', {
     distance: 80,
     steps: 8,
     stepDelay: 80,
+    afterStep: async ({ box, index }) => {
+      const diet = await pageBoxOn(swipePage, 1);
+      const offset = diet.x - box.x;
+      assert(offset >= -0.6, `右拖第 ${index} 步饮食页不应向反方向移动，实际位移 ${offset}`);
+      assert(
+        offset >= rightDragOffset - 0.6,
+        `右拖第 ${index} 步饮食页位移应持续向前，上一步 ${rightDragOffset}，当前 ${offset}`,
+      );
+      rightDragOffset = offset;
+    },
     beforeRelease: async ({ box }) => {
       const diet = await pageBoxOn(swipePage, 1);
       const home = await pageBoxOn(swipePage, 0);
       const offset = diet.x - box.x;
-      assert(offset >= 35 && offset <= 75, `短距离慢速右拖时饮食页应跟随手指右移，实际位移 ${offset}`);
+      assert(offset >= 50 && offset <= 70, `短距离慢速右拖时饮食页应跟随手指右移，实际位移 ${offset}`);
       assert(
         Math.abs(diet.x - home.x - box.width) < 1,
         '主页应紧贴饮食页一起横向移动',

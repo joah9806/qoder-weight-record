@@ -53,7 +53,6 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
   const dragging = useSharedValue(false);
   const touchStartX = useSharedValue(0);
   const touchStartY = useSharedValue(0);
-  const dragStartX = useSharedValue(0);
   const dragOriginTranslate = useSharedValue(0);
   const previousWidthRef = useRef(pageWidth);
   const previousIndexRef = useRef(activeIndex);
@@ -95,13 +94,13 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
       const currentTranslate = translateX.get();
       translateX.set(currentTranslate);
       dragOriginTranslate.set(currentTranslate);
-      dragStartX.set(dx);
       dragging.set(true);
       GestureStateManager.activate(event.handlerTag);
     },
     onUpdate: (event) => {
       if (!dragging.get()) return;
-      const dx = event.translationX - dragStartX.get();
+      // RNGH 激活时会将 translationX 归零，接管前的阈值距离不产生位移，这里直接使用激活后的位移
+      const dx = event.translationX;
       const offset = clampSwipeOffset(
         dragOriginTranslate.get() + activeIndex * pageWidth + dx,
         pageWidth,
@@ -114,7 +113,7 @@ export function SwipePages({ activeIndex, onIndexChange, children }: SwipePagesP
       if (!dragging.get()) return;
       dragging.set(false);
       const canceled = event.canceled;
-      const dx = canceled ? 0 : event.translationX - dragStartX.get();
+      const dx = canceled ? 0 : event.translationX;
       const vx = canceled ? 0 : event.velocityX / 1000;
       const offset = canceled
         ? 0
