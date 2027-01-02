@@ -1,11 +1,12 @@
 # Qoder KY — 体重记录表
 
-一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练，默认展示最近 30 天，并可在主页底部按日期范围查看；底部提供 **主页 / 饮食 / 食物 / 计算** 四个栏目：饮食栏目按 16+8 法记录三餐是否在 8 小时进食窗口内，底部可像主页一样选择日期范围查看饮食概览，并与主页三餐单向同步；食物栏目可手动添加常吃食物并记录每 100 g 的蛋白质、碳水与脂肪克数，支持编辑与删除；计算栏目自上而下为体重趋势图、每日营养素摄入计算（含鸡蛋 / 米饭 / 食用油份数换算）与 BMI 计算，三张卡片标题居中。支持自动跟随系统深浅外观。无需注册登录，数据仅保存在本机。
+一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练，默认展示最近 30 天，并可在主页底部按日期范围查看；底部提供 **主页 / 饮食 / 食物 / 计算** 四个栏目：饮食栏目按 16+8 法记录三餐是否在 8 小时进食窗口内，底部可像主页一样选择日期范围查看饮食概览，并与主页三餐单向同步；食物栏目可手动添加常吃食物并记录每 100 g 的蛋白质、碳水与脂肪克数，支持编辑与删除；计算栏目自上而下为体重趋势图、每日营养素摄入计算（含鸡蛋 / 米饭 / 食用油份数换算）与 BMI 计算，三张卡片标题居中。支持自动跟随系统深浅外观，冷启动时的启动画面为纯白背景。无需注册登录，数据仅保存在本机。
 
 ## 功能
 
 - **底部栏目**：底部固定“主页 / 饮食 / 食物 / 计算”四个带线稿图标的栏目（打卡本、碗筷、苹果与身体秤），选中项以绿色图标和文字标识，不显示选中横杆，可随时切换。
 - **深浅模式**：自动跟随系统外观，深色模式保持原有深色主题，浅色模式为白底黑字的简洁亮色主题；系统切换深浅外观时界面实时更新。
+- **启动画面**：通过 expo-splash-screen 配置插件将冷启动背景设为纯白（#ffffff），不显示图标或占位图，深色模式下同样保持纯白。
 - **交互与动效**：按钮按压有轻微缩放反馈，历史单元格长按时显示绿色进度线，输入框聚焦与校验错误边框平滑过渡，体重弹窗、日期范围面板与饮食时间面板分层入场并快速退出，勾选、计算结果与趋势图切换带克制过渡；系统开启“减弱动态效果”时移除位移与缩放，仅保留必要的透明度变化。
 - **整页表格**：主页主体是一张整页表格，无标题，表格下方仅保留日期范围入口。
 - **日期范围选择**：主页底部提供统一的日期范围入口，默认显示最近 30 天（含今天），最近的一天排在最上面，往下依次是前一天。点击后可选择快捷范围（近 7 / 30 / 90 天、全部记录）、调整最近天数（1–365 天）或通过内置日历自定义起止日期（2000-01-01 至今天）；“全部记录”从今天显示到最早一条记录（忽略未来日期），无记录时仅显示今天；自定义范围若开始晚于结束会自动拉齐另一端。应用后记住上次选择，重新打开后仍保留；取消不会修改当前范围。
@@ -86,21 +87,21 @@ npm run screenshot  # 需先运行 npx expo export --platform web --output-dir d
 
 ## 产物
 
-- `release/qoder-0.22.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.22.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.22.1-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.22.1-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.22.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.22.1`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
-Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · react-native-svg · expo-system-ui · Vitest · Playwright（Edge）
+Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · react-native-svg · expo-splash-screen · expo-system-ui · Vitest · Playwright（Edge）
 
 ## 目录结构
 
 ```text
 App.tsx                              应用入口：加载记录、日期范围、饮食数据与自定义食物库，维护“今天”滚动更新，组合主页、饮食、食物、计算栏目与弹窗，并处理饮食向主页三餐的单向同步
 index.ts                             Expo 根组件注册
-app.json                             应用元信息与版本号（version 0.22.0），系统外观设为自动
+app.json                             应用元信息与版本号（version 0.22.1），系统外观设为自动，expo-splash-screen 插件将启动背景设为纯白 #ffffff
 assets/                              白底黑线图标与各平台图标资源
 src/config.ts                        主页默认最近显示天数配置（RECENT_DAYS，默认 30）
 src/records.ts                       领域纯函数：打卡切换、体重校验与格式化
