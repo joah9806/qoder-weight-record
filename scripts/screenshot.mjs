@@ -139,6 +139,16 @@ try {
   };
   const scrollCardToTop = (testId, bottomPadding = 72) =>
     scrollCardToTopOn(page, testId, bottomPadding);
+  const selectCalcFeatureOn = async (targetPage, key) => {
+    const testId = `calc-feature-${key}`;
+    await targetPage.getByTestId(testId).click();
+    await targetPage.waitForFunction(
+      (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
+      testId,
+      { timeout: 3000 },
+    );
+  };
+  const selectCalcFeature = (key) => selectCalcFeatureOn(page, key);
 
   // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/食物/计算四栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -213,20 +223,52 @@ try {
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
   console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部四栏栏目正确`);
 
-  // 1.1 计算栏目布局与体重趋势：体重趋势在最上方、BMI 在最下方；尚无体重记录时显示空状态
+  // 1.1 计算栏目顶部功能按钮：体重趋势 / 每日营养素 / BMI 计算，默认显示体重趋势，仅当前功能可见
   await calcTab.click();
-  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
+  const calcFeatureBar = page.getByTestId('calc-feature-bar');
+  await calcFeatureBar.waitFor({ state: 'visible' });
+  const earlyFeatureCards = {
+    trend: page.getByTestId('trend-card'),
+    macro: page.getByTestId('macro-card'),
+    bmi: page.getByTestId('bmi-card'),
+  };
+  const calcFeatureItems = [
+    { key: 'trend', label: '体重趋势', titleId: 'trend-title' },
+    { key: 'macro', label: '每日营养素', titleId: 'macro-title' },
+    { key: 'bmi', label: 'BMI 计算', titleId: 'bmi-title' },
+  ];
+  await earlyFeatureCards.trend.waitFor({ state: 'visible' });
   await page.getByTestId('trend-empty').waitFor({ state: 'visible' });
-  const trendBox = await page.getByTestId('trend-card').boundingBox();
-  const macroBox = await page.getByTestId('macro-card').boundingBox();
-  const bmiBox = await page.getByTestId('bmi-card').boundingBox();
+  const featureBarBox = await calcFeatureBar.boundingBox();
+  const earlyTrendBox = await earlyFeatureCards.trend.boundingBox();
   assert(
-    trendBox !== null &&
-      macroBox !== null &&
-      bmiBox !== null &&
-      trendBox.y < macroBox.y &&
-      macroBox.y < bmiBox.y,
-    '计算页应自上而下依次为体重趋势、每日营养素、BMI 计算',
+    featureBarBox !== null && earlyTrendBox !== null && featureBarBox.y < earlyTrendBox.y,
+    '功能切换按钮应位于计算页最顶部、当前功能卡片上方',
+  );
+  let previousFeatureRight = -Infinity;
+  for (const item of calcFeatureItems) {
+    const button = page.getByTestId(`calc-feature-${item.key}`);
+    assert(await button.isVisible(), `顶部应显示“${item.label}”切换按钮`);
+    assert(((await button.textContent()) ?? '').includes(item.label), `切换按钮应显示“${item.label}”`);
+    const buttonBox = await button.boundingBox();
+    assert(
+      buttonBox !== null &&
+        featureBarBox !== null &&
+        Math.abs(buttonBox.y - featureBarBox.y) < 1 &&
+        buttonBox.x >= previousFeatureRight,
+      '三个功能按钮应在同一行从左到右排列',
+    );
+    previousFeatureRight = (buttonBox?.x ?? 0) + (buttonBox?.width ?? 0);
+    assert(
+      (await button.getAttribute('aria-selected')) === (item.key === 'trend' ? 'true' : 'false'),
+      `默认应仅选中体重趋势，“${item.label}”未选中`,
+    );
+  }
+  assert(
+    (await earlyFeatureCards.trend.isVisible()) &&
+      !(await earlyFeatureCards.macro.isVisible()) &&
+      !(await earlyFeatureCards.bmi.isVisible()),
+    '默认仅显示体重趋势，每日营养素与 BMI 计算应隐藏',
   );
   assert(
     ((await page.getByTestId('trend-empty').textContent()) ?? '').includes('暂无体重记录'),
@@ -237,40 +279,63 @@ try {
     '体重趋势默认应选择近30天',
   );
   assert((await page.getByTestId('trend-chart').count()) === 0, '空数据时不应渲染趋势图');
-  // 三个计算卡片的标题均水平居中：计算样式为 center，且标题文字中心与卡片中心对齐
-  const titleCenters = await page.evaluate(() => {
-    const pairs = [
-      ['trend-title', 'trend-card'],
-      ['macro-title', 'macro-card'],
-      ['bmi-title', 'bmi-card'],
-    ];
-    return pairs.map(([titleId, cardId]) => {
-      const title = document.querySelector(`[data-testid="${titleId}"]`);
-      const card = document.querySelector(`[data-testid="${cardId}"]`);
-      if (!title || !card) return null;
-      const range = document.createRange();
-      range.selectNodeContents(title);
-      const textRect = range.getBoundingClientRect();
-      const cardRect = card.getBoundingClientRect();
-      return {
-        titleId,
-        textAlign: window.getComputedStyle(title).getPropertyValue('text-align'),
-        textCenter: textRect.left + textRect.width / 2,
-        cardCenter: cardRect.left + cardRect.width / 2,
-      };
-    });
-  });
-  for (const item of titleCenters) {
-    assert(item !== null, '三个计算卡片标题与卡片应存在');
-    assert(item.textAlign === 'center', `${item.titleId} 标题应设置居中样式`);
+
+  // 点击顶部按钮仅切换当前功能，按钮保持在卡片上方，三个卡片标题均水平居中
+  for (const item of calcFeatureItems) {
+    if (item.key !== 'trend') {
+      await selectCalcFeature(item.key);
+    }
+    const activeCard = earlyFeatureCards[item.key];
+    await activeCard.waitFor({ state: 'visible' });
     assert(
-      Math.abs(item.textCenter - item.cardCenter) < 3,
+      (await page.getByTestId(`calc-feature-${item.key}`).getAttribute('aria-selected')) === 'true',
+      `点击后应选中“${item.label}”`,
+    );
+    for (const other of calcFeatureItems) {
+      if (other.key === item.key) continue;
+      assert(
+        !(await earlyFeatureCards[other.key].isVisible()),
+        `选中“${item.label}”时不应显示“${other.label}”`,
+      );
+      assert(
+        (await page.getByTestId(`calc-feature-${other.key}`).getAttribute('aria-selected')) === 'false',
+        `选中“${item.label}”时“${other.label}”按钮应取消选中`,
+      );
+    }
+    const activeCardBox = await activeCard.boundingBox();
+    assert(
+      activeCardBox !== null && featureBarBox !== null && activeCardBox.y > featureBarBox.y,
+      `选中“${item.label}”后功能按钮仍应位于卡片上方`,
+    );
+    const titleCenter = await page.evaluate(
+      ({ titleId, cardId }) => {
+        const title = document.querySelector(`[data-testid="${titleId}"]`);
+        const card = document.querySelector(`[data-testid="${cardId}"]`);
+        if (!title || !card) return null;
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const textRect = range.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        return {
+          textAlign: window.getComputedStyle(title).getPropertyValue('text-align'),
+          textCenter: textRect.left + textRect.width / 2,
+          cardCenter: cardRect.left + cardRect.width / 2,
+        };
+      },
+      { titleId: item.titleId, cardId: `${item.key}-card` },
+    );
+    assert(titleCenter !== null, `“${item.label}”标题与卡片应存在`);
+    assert(titleCenter.textAlign === 'center', `${item.titleId} 标题应设置居中样式`);
+    assert(
+      Math.abs(titleCenter.textCenter - titleCenter.cardCenter) < 3,
       `${item.titleId} 标题文字应在卡片内水平居中`,
     );
   }
+  await selectCalcFeature('trend');
+  await earlyFeatureCards.trend.waitFor({ state: 'visible' });
   await homeTab.click();
   await cell(today, 'weight').waitFor({ state: 'visible' });
-  console.log('✓ 计算栏目布局顺序正确（体重趋势 → 每日营养素 → BMI），三个标题居中，趋势空状态正常');
+  console.log('✓ 计算栏目顶部按钮切换体重趋势 / 每日营养素 / BMI 计算，仅显示当前功能，三个标题居中，趋势空状态正常');
 
   // 2. 打卡切换（开 → 关 → 开）
   await cell(today, 'breakfast').click();
@@ -406,6 +471,7 @@ try {
 
   // 7. 计算栏目：BMI 实时计算、自动带入最新体重、输入校验、栏目切换与数据隔离
   await calcTab.click();
+  await selectCalcFeature('bmi');
   await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   assert((await calcTab.getAttribute('aria-selected')) === 'true', '点击后应选中计算栏目');
   assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
@@ -459,6 +525,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
+  await selectCalcFeature('bmi');
   await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   await page.waitForFunction(
     () => document.querySelector('[data-testid="bmi-height-input"]')?.value === '175',
@@ -508,11 +575,17 @@ try {
   await cell(today, 'weight').waitFor({ state: 'visible' });
   assert((await cellText(today, 'weight')) === '152.6', 'BMI 计算不应修改主页记录');
   await page.getByTestId('tab-calc').click();
+  assert(
+    (await page.getByTestId('calc-feature-bmi').getAttribute('aria-selected')) === 'true',
+    '切回计算栏目后应保留当前选中的 BMI 计算',
+  );
   await page.getByTestId('bmi-result').waitFor({ state: 'visible' });
   assert((await page.getByTestId('bmi-height-input').inputValue()) === '180', '切换栏目后应保留计算输入');
   console.log('✓ BMI 计算直接实时显示结果、自动带入最新体重、输入校验与栏目切换正常');
 
   // 8. 每日营养素：自动读取今日体重，按每公斤目标克数实时计算蛋白质、碳水与脂肪，并换算常见食物份数
+  await selectCalcFeature('macro');
+  await page.getByTestId('macro-card').waitFor({ state: 'visible' });
   const macroEquivalentText = async (key) =>
     ((await page.getByTestId(`macro-${key}-equivalent`).textContent()) ?? '').trim();
   const macroWeightText = (await page.getByTestId('macro-today-weight').textContent()) ?? '';
@@ -644,6 +717,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
+  await selectCalcFeature('macro');
   await page.getByTestId('macro-protein-input').waitFor({ state: 'visible' });
   await waitForMacroInputs({ protein: '0.8', carbs: '1.2', fat: '0.5' });
   assert(
@@ -680,6 +754,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
+  await selectCalcFeature('macro');
   await page.getByTestId('macro-protein-input').waitFor({ state: 'visible' });
   await waitForMacroInputs({ protein: '0.8', carbs: '1.2', fat: '0.6' });
   assert(
@@ -748,6 +823,10 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByTestId('tab-calc').waitFor({ state: 'visible' });
   await page.getByTestId('tab-calc').click();
+  assert(
+    (await page.getByTestId('calc-feature-trend').getAttribute('aria-selected')) === 'true',
+    '刷新后计算栏目默认显示体重趋势',
+  );
   const trendCard = page.getByTestId('trend-card');
   await trendCard.waitFor({ state: 'visible' });
   const trendText = async (testId) => (await page.getByTestId(testId).textContent()) ?? '';
@@ -1009,6 +1088,7 @@ try {
   assert((await cell(keyOfDay(-1), 'weight').count()) === 0, '自定义范围不应显示结束日期之后的行');
 
   await calcTab.click();
+  await selectCalcFeature('bmi');
   await page.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   await scrollCardToTop('bmi-card', 420);
   assert(
@@ -2172,24 +2252,24 @@ try {
     (await styleOf(appRoot, 'background-color')) === 'rgb(255, 255, 255)',
     '浅色模式页面背景应为白色',
   );
+  await selectCalcFeature('trend');
+  await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   assert(
-    (await styleOf(page.getByText('BMI 计算', { exact: true }), 'color')) === 'rgb(15, 23, 19)',
-    '浅色模式主文字应为黑色',
+    (await styleOf(page.getByTestId('calc-feature-trend').getByText('体重趋势', { exact: true }), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式当前选中的功能按钮文字应为深绿色',
   );
   assert(
-    (await styleOf(page.getByTestId('macro-card'), 'background-color')) === 'rgb(255, 255, 255)',
-    '浅色模式卡片背景应为白色',
-  );
-  assert(
-    (await styleOf(page.getByTestId('macro-carbs-input'), 'color')) === 'rgb(15, 23, 19)',
-    '浅色模式输入文字应为黑色',
+    (await styleOf(page.getByTestId('calc-feature-macro').getByText('每日营养素', { exact: true }), 'color')) ===
+      'rgb(44, 56, 50)',
+    '浅色模式未选中的功能按钮文字应为深色次要文字',
   );
   assert(
     (await styleOf(page.getByTestId('trend-card'), 'background-color')) === 'rgb(255, 255, 255)',
     '浅色模式体重趋势卡片背景应为白色',
   );
   assert(
-    (await styleOf(page.getByText('体重趋势', { exact: true }), 'color')) === 'rgb(15, 23, 19)',
+    (await styleOf(page.getByTestId('trend-title'), 'color')) === 'rgb(15, 23, 19)',
     '浅色模式体重趋势标题应为黑色',
   );
 
@@ -2197,24 +2277,43 @@ try {
   await scrollCardToTop('trend-card', 320);
   await page.screenshot({ path: path.join(outDir, '10-light-trend.png') });
 
-  // 浅色每日营养素截图
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    const card = document.querySelector('[data-testid="macro-card"]');
-    let node = card?.parentElement ?? null;
-    while (node && card) {
-      const style = window.getComputedStyle(node);
-      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
-        const cardTop = card.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
-        node.style.paddingBottom = '72px';
-        node.scrollTop = Math.max(0, cardTop - 8);
-        break;
-      }
-      node = node.parentElement;
-    }
-  });
-  await page.waitForTimeout(250);
+  // 浅色每日营养素：通过顶部按钮切换后校验主题并截图
+  await selectCalcFeature('macro');
+  await page.getByTestId('macro-card').waitFor({ state: 'visible' });
+  await page.waitForTimeout(240);
+  assert(
+    (await styleOf(page.getByTestId('macro-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式每日营养素卡片背景应为白色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('macro-title'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式每日营养素标题应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('macro-carbs-input'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式输入文字应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('calc-feature-macro').getByText('每日营养素', { exact: true }), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式选中“每日营养素”按钮文字应为深绿色',
+  );
+  await scrollCardToTop('macro-card', 72);
   await page.screenshot({ path: path.join(outDir, '08-light-calc.png') });
+
+  // 浅色 BMI 计算：切换后标题保持黑色
+  await selectCalcFeature('bmi');
+  await page.getByTestId('bmi-card').waitFor({ state: 'visible' });
+  await page.waitForTimeout(240);
+  assert(
+    (await styleOf(page.getByTestId('bmi-title'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式 BMI 标题应为黑色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('calc-feature-bmi').getByText('BMI 计算', { exact: true }), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式选中“BMI 计算”按钮文字应为深绿色',
+  );
 
   // 浅色食物栏目截图与主题校验
   await foodTab.click();
@@ -2325,6 +2424,7 @@ try {
   await oldWeightPage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await oldWeightPage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
   await oldWeightPage.getByTestId('tab-calc').click();
+  await selectCalcFeatureOn(oldWeightPage, 'bmi');
   await oldWeightPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   await oldWeightPage.waitForFunction(
     () => document.querySelector('[data-testid="bmi-weight-input"]')?.value === '158.8',
@@ -2410,6 +2510,7 @@ try {
   );
 
   await clockCalcTab.click();
+  await selectCalcFeatureOn(clockPage, 'bmi');
   await clockPage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
   await scrollCardToTopOn(clockPage, 'bmi-card', 420);
   assert(
@@ -2457,6 +2558,10 @@ try {
   );
 
   await clockCalcTab.click();
+  assert(
+    (await clockPage.getByTestId('calc-feature-bmi').getAttribute('aria-selected')) === 'true',
+    '切回计算栏目后应保留选中的 BMI 计算',
+  );
   await clockPage.getByTestId('bmi-weight-input').waitFor({ state: 'visible' });
   await scrollCardToTopOn(clockPage, 'bmi-card', 420);
   assert(
