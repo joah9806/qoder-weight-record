@@ -67,20 +67,20 @@ const outOfRange = keyOfDay(-30);
 const CORS_HEADERS = { 'access-control-allow-origin': '*' };
 const latestManifest = {
   schema: 1,
-  version: '0.29.0',
-  versionCode: 2,
+  version: '0.29.1',
+  versionCode: 3,
   publishedAt: '2027-01-02T00:00:00.000Z',
   apkSize: 74000000,
   sha256: 'a'.repeat(64),
   changelog: ['新增左右滑动切换栏目', '新增应用内检查更新与 APK 安装引导'],
   urls: [
-    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.29.0/qoder-0.29.0-android.apk',
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.29.1/qoder-0.29.1-android.apk',
   ],
 };
 const availableManifest = {
   schema: 1,
   version: '0.30.0',
-  versionCode: 3,
+  versionCode: 4,
   publishedAt: '2027-01-10T00:00:00.000Z',
   apkSize: 73400320,
   sha256: 'b'.repeat(64),
@@ -2553,7 +2553,7 @@ try {
   assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
   assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
   assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
-  assert((await minePage.getByTestId('mine-version').textContent()) === '0.29.0', '关于卡片应显示版本号 0.29.0');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.29.1', '关于卡片应显示版本号 0.29.1');
   await waitForMineText('mine-update-status', '已是最新版本');
   assert(
     (await styleOf(minePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
@@ -2605,8 +2605,8 @@ try {
   const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
   const exported = JSON.parse(exportedText);
   assert(
-    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.29.0',
-    '导出文件应包含格式标识、版本与当前应用版本 0.29.0',
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.29.1',
+    '导出文件应包含格式标识、版本与当前应用版本 0.29.1',
   );
   assert(
     typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
@@ -2685,7 +2685,7 @@ try {
       format: 'lifeforce-potion-backup',
       version: 1,
       exportedAt: '2027-01-02T08:00:00.000Z',
-      appVersion: '0.29.0',
+      appVersion: '0.29.1',
       data: importedData,
     },
     null,
