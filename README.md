@@ -145,7 +145,7 @@ node scripts/make-update-manifest.mjs \
 
 - v0.29.0 起使用**专用发布密钥**签名 release APK（不再使用调试签名）：密钥库与密码保存在本机仓库之外，不提交到仓库；本次 v0.29.0 APK 由该密钥签名。今后发布新版本必须继续使用同一把密钥，并妥善备份密钥库与密码，丢失后将无法对已安装用户进行覆盖升级。
 - v0.28.0 及更早版本使用调试签名，与 v0.29.0 的专用签名不同，Android 系统不允许签名不同的 APK 直接覆盖安装。**v0.28.0 用户升级步骤**：在 v0.28.0 的“我的”栏目点击“导出数据”保存备份文件 → 卸载 v0.28.0 → 安装 v0.29.0 APK → 打开“我的”栏目点击“导入数据”选择刚才的备份文件恢复全部数据（此过程只需一次）。从 v0.29.0 起后续版本使用同一专用密钥签名，可直接在应用内检查更新并覆盖安装，无需再卸载；跨大版本或卸载前仍建议先导出备份。
-- 本地构建与签名流程：`npx expo prebuild --platform android --no-install` 生成 `android/`（不要手动修改生成目录，原生配置写在 `app.json`）→ 执行 Gradle release 构建 → 使用 `apksigner` 以专用密钥对 release APK 重新签名（启用 v1 / v2 / v3 签名）→ 校验签名、zipalign、包名 `com.qoder.weightrecord`、版本号、versionCode、应用名称、启动背景纯白与 `REQUEST_INSTALL_PACKAGES` 权限 → 生成 `latest.json` → 上传到 GitHub Release。
+- 本地构建与签名流程：`npx expo prebuild --platform android --no-install` 生成 `android/`（不要手动修改生成目录，原生配置写在 `app.json`）→ 执行 Gradle release 构建 → 使用 `apksigner` 以专用密钥对 release APK 重新签名（v2 / v3 签名校验通过）→ 校验签名、zipalign、包名 `com.qoder.weightrecord`、版本号、versionCode、应用名称、启动背景纯白与 `REQUEST_INSTALL_PACKAGES` 权限 → 生成 `latest.json` → 上传到 GitHub Release。
 - `.github/workflows/android-apk.yml` 已改为仅手动触发（`workflow_dispatch`），只构建并上传调试签名的测试 APK 制品（`qoder-android-test-apk`），不会创建 GitHub Release，也不使用专用发布密钥。
 
 ### 当前发布产物
