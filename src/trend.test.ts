@@ -1,12 +1,7 @@
-// 体重趋势领域逻辑单元测试：覆盖时间范围筛选、统计摘要、变化格式化与图表坐标计算。
+// 体重趋势领域逻辑单元测试：覆盖时间范围筛选、统计摘要与图表坐标计算。
 import { describe, expect, it } from 'vitest';
 import type { RecordsMap } from './records';
-import {
-  buildTrendChart,
-  collectWeightPoints,
-  formatWeightChange,
-  summarizeWeights,
-} from './trend';
+import { buildTrendChart, collectWeightPoints, summarizeWeights } from './trend';
 
 const today = '2026-12-29';
 
@@ -76,34 +71,24 @@ describe('体重趋势时间范围筛选', () => {
 });
 
 describe('体重趋势统计摘要', () => {
-  it('计算最新体重、区间变化、平均值、最低与最高', () => {
+  it('计算最新体重、平均值、最低与最高', () => {
     const summary = summarizeWeights(collectWeightPoints(records, today, '30d'));
     expect(summary).not.toBeNull();
-    expect(summary?.first.dateKey).toBe('2026-12-02');
     expect(summary?.latest).toEqual({ dateKey: '2026-12-29', weight: 152.6 });
-    expect(summary?.change).toBe(-2.2);
     expect(summary?.average).toBe(153.4);
     expect(summary?.min).toBe(152.1);
     expect(summary?.max).toBe(154.8);
     expect(summary?.count).toBe(7);
   });
 
-  it('空数据返回 null，浮点差值按一位小数取整', () => {
+  it('空数据返回 null，平均值按一位小数取整', () => {
     expect(summarizeWeights([])).toBeNull();
     const summary = summarizeWeights([
       { dateKey: '2026-12-28', weight: 151.8 },
       { dateKey: '2026-12-29', weight: 152.6 },
     ]);
-    expect(summary?.change).toBe(0.8);
+    expect(summary?.latest).toEqual({ dateKey: '2026-12-29', weight: 152.6 });
     expect(summary?.average).toBe(152.2);
-  });
-
-  it('变化值带正负号并保留一位小数', () => {
-    expect(formatWeightChange(0.8)).toBe('+0.8');
-    expect(formatWeightChange(-0.799999999)).toBe('-0.8');
-    expect(formatWeightChange(-2.2)).toBe('-2.2');
-    expect(formatWeightChange(0)).toBe('0.0');
-    expect(formatWeightChange(-0.04)).toBe('0.0');
   });
 });
 

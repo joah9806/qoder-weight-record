@@ -1,4 +1,4 @@
-// 体重趋势组件：按时间范围汇总并绘制体重折线图，提供选中态与图表过渡动效；仅读取记录，不修改打卡数据。
+// 体重趋势组件：按时间范围汇总并绘制体重折线图，统计行自左向右展示最新体重、平均值、最低与最高值；仅读取记录，不修改打卡数据。
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
@@ -10,14 +10,13 @@ import {
   usePressScaleValue,
   useReduceMotion,
 } from '../motion';
-import { formatShortDate, formatWeight, type RecordsMap } from '../records';
+import { formatWeight, type RecordsMap } from '../records';
 import type { ThemeColors } from '../theme';
 import {
   DEFAULT_TREND_RANGE,
   TREND_RANGES,
   buildTrendChart,
   collectWeightPoints,
-  formatWeightChange,
   summarizeWeights,
   type TrendRange,
   type TrendRangeOption,
@@ -171,22 +170,12 @@ export function WeightTrend({ records, today }: WeightTrendProps) {
 
       {summary ? (
         <>
-          <View style={styles.latestRow}>
-            <View>
-              <Text style={styles.caption}>最新体重 · {formatShortDate(summary.latest.dateKey)}</Text>
-              <Text testID="trend-latest" style={styles.latestValue}>
-                {formatWeight(summary.latest.weight)}
-                <Text style={styles.latestUnit}> 斤</Text>
-              </Text>
-            </View>
-            <View testID="trend-change" style={styles.changeBox}>
-              <Text style={styles.changeCaption}>较区间首日</Text>
-              <Text style={styles.changeValue}>{formatWeightChange(summary.change)} 斤</Text>
-            </View>
-          </View>
-
           <View style={styles.statsRow}>
-            <View testID="trend-average" style={styles.stat}>
+            <View testID="trend-latest" style={styles.stat}>
+              <Text style={styles.statLabel}>最新体重</Text>
+              <Text style={styles.statValue}>{formatWeight(summary.latest.weight)} 斤</Text>
+            </View>
+            <View testID="trend-average" style={[styles.stat, styles.statDivider]}>
               <Text style={styles.statLabel}>平均值</Text>
               <Text style={styles.statValue}>{formatWeight(summary.average)} 斤</Text>
             </View>
@@ -333,45 +322,6 @@ function createStyles(colors: ThemeColors) {
       borderRadius: 1,
       backgroundColor: colors.accent,
     },
-    latestRow: {
-      marginTop: 16,
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-    },
-    caption: {
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
-    },
-    latestValue: {
-      marginTop: 2,
-      fontSize: 28,
-      lineHeight: 34,
-      fontWeight: '600',
-      color: colors.textPrimary,
-      fontVariant: ['tabular-nums'],
-    },
-    latestUnit: {
-      fontSize: 13,
-      fontWeight: '500',
-      color: colors.textMuted,
-    },
-    changeBox: {
-      alignItems: 'flex-end',
-    },
-    changeCaption: {
-      fontSize: 12,
-      lineHeight: 16,
-      color: colors.textMuted,
-    },
-    changeValue: {
-      marginTop: 2,
-      fontSize: 15,
-      fontWeight: '600',
-      color: colors.textPrimary,
-      fontVariant: ['tabular-nums'],
-    },
     statsRow: {
       marginTop: 16,
       borderRadius: 12,
@@ -380,7 +330,7 @@ function createStyles(colors: ThemeColors) {
     },
     stat: {
       flex: 1,
-      paddingHorizontal: 12,
+      paddingHorizontal: 8,
       paddingVertical: 12,
     },
     statDivider: {
@@ -394,7 +344,7 @@ function createStyles(colors: ThemeColors) {
     },
     statValue: {
       marginTop: 2,
-      fontSize: 14,
+      fontSize: 13,
       fontWeight: '600',
       color: colors.textPrimary,
       fontVariant: ['tabular-nums'],

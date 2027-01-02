@@ -24,9 +24,7 @@ export type WeightPoint = {
 };
 
 export type WeightSummary = {
-  first: WeightPoint;
   latest: WeightPoint;
-  change: number;
   average: number;
   min: number;
   max: number;
@@ -76,23 +74,14 @@ export function summarizeWeights(points: WeightPoint[]): WeightSummary | null {
     if (point.weight < min) min = point.weight;
     if (point.weight > max) max = point.weight;
   }
-  const first = points[0];
   const latest = points[points.length - 1];
   return {
-    first,
     latest,
-    change: round1(latest.weight - first.weight),
     average: round1(sum / points.length),
     min,
     max,
     count: points.length,
   };
-}
-
-export function formatWeightChange(change: number): string {
-  const rounded = round1(change);
-  if (rounded === 0) return '0.0';
-  return `${rounded > 0 ? '+' : '-'}${Math.abs(rounded).toFixed(1)}`;
 }
 
 function dayNumber(dateKey: string): number {

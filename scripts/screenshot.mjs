@@ -833,12 +833,43 @@ try {
   const trendRange = page.getByTestId('trend-range-30d');
 
   assert((await trendRange.getAttribute('aria-selected')) === 'true', '体重趋势默认应选择近30天');
+  assert((await page.getByTestId('trend-change').count()) === 0, '体重趋势不应再有单独的区间变化区块');
+  const trendCardText = (await trendCard.textContent()) ?? '';
+  assert(!trendCardText.includes('较区间首日'), '体重趋势不应再显示较区间首日');
+  assert((await trendText('trend-latest')).includes('最新体重'), '统计行最左侧应为最新体重');
   assert((await trendText('trend-latest')).includes('152.6 斤'), '趋势最新体重应为 152.6 斤');
-  assert((await trendText('trend-change')).includes('较区间首日'), '区间变化应说明对比基准为区间首日');
-  assert((await trendText('trend-change')).includes('-2.2 斤'), '近30天区间变化应为 -2.2 斤');
   assert((await trendText('trend-average')).includes('153.4 斤'), '近30天平均值应为 153.4 斤');
   assert((await trendText('trend-min')).includes('152.1 斤'), '近30天最低值应为 152.1 斤');
   assert((await trendText('trend-max')).includes('154.8 斤'), '近30天最高值应为 154.8 斤');
+  const statIds = ['trend-latest', 'trend-average', 'trend-min', 'trend-max'];
+  const statRects = [];
+  for (const id of statIds) {
+    statRects.push(await page.getByTestId(id).boundingBox());
+  }
+  assert(statRects.every((rect) => rect !== null), '统计行最新体重、平均值、最低、最高均应可见');
+  assert(
+    statRects.every((rect) => Math.abs(rect.y - statRects[0].y) <= 1),
+    '最新体重应与平均值、最低、最高在同一行',
+  );
+  assert(
+    statRects.every((rect, index) => index === 0 || statRects[index - 1].x < rect.x),
+    '统计行顺序应为最新体重、平均值、最低、最高',
+  );
+  for (const id of statIds) {
+    const fits = await page.getByTestId(id).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const children = Array.from(element.children);
+      if (children.length < 2) return false;
+      const value = children[children.length - 1];
+      const valueBox = value.getBoundingClientRect();
+      const allChildrenFit = children.every((child) => {
+        const childBox = child.getBoundingClientRect();
+        return childBox.left >= box.left - 1 && childBox.right <= box.right + 1;
+      });
+      return allChildrenFit && valueBox.height <= 24;
+    });
+    assert(fits, `${id} 数值应为单行且不超出统计单元格`);
+  }
   const summary30 = await trendText('trend-range-summary');
   assert(
     summary30.includes('近30天') && summary30.includes('共 7 条记录'),
@@ -861,7 +892,7 @@ try {
     summary7.includes('近7天') && summary7.includes('共 3 条记录'),
     '近7天应汇总 3 条体重记录',
   );
-  assert((await trendText('trend-change')).includes('-0.4 斤'), '近7天区间变化应为 -0.4 斤');
+  assert((await trendText('trend-latest')).includes('152.6 斤'), '近7天最新体重应为 152.6 斤');
   assert((await trendText('trend-average')).includes('152.6 斤'), '近7天平均值应为 152.6 斤');
 
   await page.getByTestId('trend-range-90d').click();
@@ -870,7 +901,7 @@ try {
     summary90.includes('近90天') && summary90.includes('共 9 条记录'),
     '近90天应汇总 9 条体重记录',
   );
-  assert((await trendText('trend-change')).includes('-4.6 斤'), '近90天区间变化应为 -4.6 斤');
+  assert((await trendText('trend-latest')).includes('152.6 斤'), '近90天最新体重应为 152.6 斤');
   assert((await trendText('trend-average')).includes('154.1 斤'), '近90天平均值应为 154.1 斤');
 
   await page.getByTestId('trend-range-all').click();
@@ -879,7 +910,7 @@ try {
     summaryAll.includes('全部') && summaryAll.includes('共 10 条记录'),
     '全部范围应汇总 10 条体重记录',
   );
-  assert((await trendText('trend-change')).includes('-5.4 斤'), '全部范围区间变化应为 -5.4 斤');
+  assert((await trendText('trend-latest')).includes('152.6 斤'), '全部范围最新体重应为 152.6 斤');
   assert((await trendText('trend-average')).includes('154.5 斤'), '全部范围平均值应为 154.5 斤');
 
   // 连续快速切换各时间范围，确认选中态、统计与图表始终同步
@@ -913,7 +944,7 @@ try {
   );
   await page.getByTestId('tab-calc').click();
   await trendCard.waitFor({ state: 'visible' });
-  console.log('✓ 体重趋势统计、范围切换与折线图正常，且不修改打卡记录');
+  console.log('✓ 体重趋势统计行（最新体重在最左）、范围切换与折线图正常，且不修改打卡记录');
 
   // 9.5 主页底部日期范围：快捷范围、最近天数、自定义起止日期与全部记录，并持久化上次选择
   const rangeTrigger = page.getByTestId('home-range-trigger');
