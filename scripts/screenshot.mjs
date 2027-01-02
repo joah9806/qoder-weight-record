@@ -67,20 +67,20 @@ const outOfRange = keyOfDay(-30);
 const CORS_HEADERS = { 'access-control-allow-origin': '*' };
 const latestManifest = {
   schema: 1,
-  version: '0.29.1',
-  versionCode: 3,
+  version: '0.30.0',
+  versionCode: 4,
   publishedAt: '2027-01-02T00:00:00.000Z',
   apkSize: 74000000,
   sha256: 'a'.repeat(64),
-  changelog: ['新增左右滑动切换栏目', '新增应用内检查更新与 APK 安装引导'],
+  changelog: ['支持栏目页面跟手左右滑动，松手平滑切换或回弹', '新增应用内检查更新与 APK 安装引导'],
   urls: [
-    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.29.1/qoder-0.29.1-android.apk',
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.0/qoder-0.30.0-android.apk',
   ],
 };
 const availableManifest = {
   schema: 1,
-  version: '0.30.0',
-  versionCode: 4,
+  version: '0.31.0',
+  versionCode: 5,
   publishedAt: '2027-01-10T00:00:00.000Z',
   apkSize: 73400320,
   sha256: 'b'.repeat(64),
@@ -90,7 +90,7 @@ const availableManifest = {
     '修复已知问题并提升稳定性',
   ],
   urls: [
-    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.30.0/qoder-0.30.0-android.apk',
+    'https://github.com/joah9806/qoder-weight-record/releases/download/v0.31.0/qoder-0.31.0-android.apk',
   ],
 };
 const fulfillJson = (route, body, status = 200) =>
@@ -2553,7 +2553,7 @@ try {
   assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
   assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
   assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
-  assert((await minePage.getByTestId('mine-version').textContent()) === '0.29.1', '关于卡片应显示版本号 0.29.1');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.30.0', '关于卡片应显示版本号 0.30.0');
   await waitForMineText('mine-update-status', '已是最新版本');
   assert(
     (await styleOf(minePage.getByTestId('mine-update-status'), 'color')) === 'rgb(88, 214, 141)',
@@ -2605,8 +2605,8 @@ try {
   const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
   const exported = JSON.parse(exportedText);
   assert(
-    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.29.1',
-    '导出文件应包含格式标识、版本与当前应用版本 0.29.1',
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.30.0',
+    '导出文件应包含格式标识、版本与当前应用版本 0.30.0',
   );
   assert(
     typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
@@ -2685,7 +2685,7 @@ try {
       format: 'lifeforce-potion-backup',
       version: 1,
       exportedAt: '2027-01-02T08:00:00.000Z',
-      appVersion: '0.29.1',
+      appVersion: '0.30.0',
       data: importedData,
     },
     null,
@@ -3065,7 +3065,7 @@ try {
   await mineContext.close();
   console.log('✓ 我的栏目：数据概览、导出下载、导入校验与覆盖确认、清空确认、计算页重载、深浅主题与空数据导出正常');
 
-  // 9.10 左右滑动切换五个栏目：顺序切换、边界与短距离不误触、纵向滚动与时间轴拖动不受影响、栏目状态保留
+  // 9.10 左右滑动切换五个栏目：拖动过程页面实时跟手、相邻栏目随拖动滑入、松手切换或回弹、边界不位移、纵向滚动与时间轴拖动不受影响、栏目状态保留
   const tabKeys = ['home', 'diet', 'food', 'calc', 'mine'];
   const waitForSelectedTab = (targetPage, key) =>
     targetPage.waitForFunction(
@@ -3082,10 +3082,39 @@ try {
       );
     }
   };
-  const swipeGesture = async (targetPage, direction, options = {}) => {
-    const { distance = 220, steps = 8, stepDelay = 0, yRatio = 0.5 } = options;
+  const swipeBoxOn = async (targetPage) => {
     const box = await targetPage.getByTestId('swipe-pages').boundingBox();
     assert(box !== null, '应能获取栏目滑动容器位置');
+    return box;
+  };
+  const pageBoxOn = async (targetPage, index) => {
+    const box = await targetPage.getByTestId(`swipe-page-${index}`).boundingBox();
+    assert(box !== null, `应能获取第 ${index} 个栏目的位置`);
+    return box;
+  };
+  const waitForPageAligned = (targetPage, index) =>
+    targetPage.waitForFunction(
+      (i) => {
+        const root = document.querySelector('[data-testid="swipe-pages"]');
+        const page = document.querySelector(`[data-testid="swipe-page-${i}"]`);
+        if (!root || !page) return false;
+        const rootBox = root.getBoundingClientRect();
+        const pageBox = page.getBoundingClientRect();
+        return Math.abs(pageBox.left - rootBox.left) < 1.5 && Math.abs(pageBox.width - rootBox.width) < 1.5;
+      },
+      index,
+      { timeout: 3000 },
+    );
+  const swipeGesture = async (targetPage, direction, options = {}) => {
+    const {
+      distance = 220,
+      steps = 8,
+      stepDelay = 0,
+      yRatio = 0.5,
+      settleDelay = 360,
+      beforeRelease,
+    } = options;
+    const box = await swipeBoxOn(targetPage);
     const y = Math.round(box.y + box.height * yRatio);
     const sign = direction === 'left' ? -1 : 1;
     const startX = Math.round(sign < 0 ? box.x + box.width - 48 : box.x + 48);
@@ -3097,9 +3126,10 @@ try {
       await targetPage.mouse.move(x, y);
       if (stepDelay > 0) await targetPage.waitForTimeout(stepDelay);
     }
-    if (stepDelay > 0) await targetPage.waitForTimeout(120);
+    if (stepDelay > 0) await targetPage.waitForTimeout(stepDelay);
+    if (beforeRelease) await beforeRelease({ box, startX, endX, y, sign });
     await targetPage.mouse.up();
-    await targetPage.waitForTimeout(320);
+    await targetPage.waitForTimeout(settleDelay);
   };
 
   const swipeContext = await browser.newContext({
@@ -3121,14 +3151,76 @@ try {
   });
   await swipePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
   await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
 
-  // 首页右滑（边界）与短距离慢速拖动都不应切换
+  // 首页右滑（边界）：按住拖动时整条轨道都不移动，松手仍停在主页
+  await swipeGesture(swipePage, 'right', {
+    beforeRelease: async ({ box }) => {
+      const home = await pageBoxOn(swipePage, 0);
+      const diet = await pageBoxOn(swipePage, 1);
+      assert(Math.abs(home.x - box.x) < 0.6, '首栏边界右拖时主页不应移动');
+      assert(Math.abs(diet.x - (box.x + box.width)) < 0.6, '首栏边界右拖时相邻栏目不应露出');
+      await assertOnlySelectedTab(swipePage, 'home');
+    },
+  });
+  await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
+
+  // 按住向左拖动：主页实时跟随手指左移，饮食页紧贴主页从右侧一起滑入并部分可见
+  await swipeGesture(swipePage, 'left', {
+    distance: 150,
+    steps: 10,
+    settleDelay: 0,
+    beforeRelease: async ({ box }) => {
+      const home = await pageBoxOn(swipePage, 0);
+      const diet = await pageBoxOn(swipePage, 1);
+      const offset = box.x - home.x;
+      assert(offset >= 90 && offset <= 140, `按住左拖时主页应随手指实时左移，实际位移 ${offset}`);
+      assert(
+        Math.abs(diet.x - home.x - box.width) < 1,
+        '饮食页应紧贴主页一起横向移动，不能与当前页分离',
+      );
+      assert(
+        diet.x > box.x + 20 && diet.x < box.x + box.width - 20,
+        `饮食页应随拖动从右侧部分滑入，实际左边位置 ${diet.x}`,
+      );
+      await assertOnlySelectedTab(swipePage, 'home');
+      await swipePage.screenshot({ path: path.join(outDir, '28-swipe-drag.png') });
+    },
+  });
+  await waitForSelectedTab(swipePage, 'diet');
+  await assertOnlySelectedTab(swipePage, 'diet');
+  await waitForPageAligned(swipePage, 1);
+
+  // 在饮食页短距离慢速右拖：饮食页跟随手指右移并露出主页，松手未达阈值回弹到饮食页
+  await swipeGesture(swipePage, 'right', {
+    distance: 80,
+    steps: 8,
+    stepDelay: 80,
+    beforeRelease: async ({ box }) => {
+      const diet = await pageBoxOn(swipePage, 1);
+      const home = await pageBoxOn(swipePage, 0);
+      const offset = diet.x - box.x;
+      assert(offset >= 35 && offset <= 75, `短距离慢速右拖时饮食页应跟随手指右移，实际位移 ${offset}`);
+      assert(
+        Math.abs(diet.x - home.x - box.width) < 1,
+        '主页应紧贴饮食页一起横向移动',
+      );
+      assert(
+        home.x > box.x - box.width + 15 && home.x < box.x - 20,
+        `主页应随拖动从左侧部分露出，实际左边位置 ${home.x}`,
+      );
+      await assertOnlySelectedTab(swipePage, 'diet');
+    },
+  });
+  await assertOnlySelectedTab(swipePage, 'diet');
+  await waitForPageAligned(swipePage, 1);
   await swipeGesture(swipePage, 'right');
+  await waitForSelectedTab(swipePage, 'home');
   await assertOnlySelectedTab(swipePage, 'home');
-  await swipeGesture(swipePage, 'left', { distance: 40, steps: 4, stepDelay: 60 });
-  await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
 
-  // 纵向拖动与滚轮滚动不触发栏目切换，主页仍可正常滚动
+  // 纵向拖动与滚轮滚动不触发栏目切换，主页仍可正常滚动，轨道不产生横向偏移
   const homeScrollTopAt = (x, y) =>
     swipePage.evaluate(
       ({ px, py }) => {
@@ -3144,8 +3236,7 @@ try {
       },
       { px: x, py: y },
     );
-  const verticalBox = await swipePage.getByTestId('swipe-pages').boundingBox();
-  assert(verticalBox !== null, '应能获取栏目滑动容器位置');
+  const verticalBox = await swipeBoxOn(swipePage);
   const verticalX = Math.round(verticalBox.x + verticalBox.width / 2);
   const verticalStartY = Math.round(verticalBox.y + verticalBox.height * 0.62);
   await swipePage.mouse.move(verticalX, verticalStartY);
@@ -3154,8 +3245,9 @@ try {
     await swipePage.mouse.move(verticalX, Math.round(verticalStartY - (verticalBox.height * 0.32 * index) / 8));
   }
   await swipePage.mouse.up();
-  await swipePage.waitForTimeout(320);
+  await swipePage.waitForTimeout(360);
   await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
   const homeScrollBefore = await homeScrollTopAt(195, 400);
   assert(homeScrollBefore !== null && homeScrollBefore.max > 0, '主页内容应可纵向滚动');
   await swipePage.mouse.move(195, 400);
@@ -3167,28 +3259,42 @@ try {
     '主页应仍可通过滚轮纵向滚动',
   );
   await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
   await swipePage.mouse.wheel(0, -1000);
   await swipePage.waitForTimeout(200);
 
-  // 依次左滑：主页 → 饮食 → 食物 → 计算 → 我的，末栏继续左滑不切换
+  // 依次左滑：主页 → 饮食 → 食物 → 计算 → 我的，每栏松手后轨道对齐到对应栏目
   for (const target of ['diet', 'food', 'calc', 'mine']) {
     await swipeGesture(swipePage, 'left');
     await waitForSelectedTab(swipePage, target);
     await assertOnlySelectedTab(swipePage, target);
+    await waitForPageAligned(swipePage, tabKeys.indexOf(target));
   }
   await swipePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
-  await swipeGesture(swipePage, 'left');
-  await assertOnlySelectedTab(swipePage, 'mine');
-  await swipePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
 
-  // 依次右滑：我的 → 计算 → 食物 → 饮食 → 主页，首栏继续右滑不切换
+  // 末栏继续左滑（边界）：按住拖动时整条轨道都不移动，松手仍停在我的栏目
+  await swipeGesture(swipePage, 'left', {
+    beforeRelease: async ({ box }) => {
+      const mine = await pageBoxOn(swipePage, 4);
+      const calc = await pageBoxOn(swipePage, 3);
+      assert(Math.abs(mine.x - box.x) < 0.6, '末栏边界左拖时我的页面不应移动');
+      assert(Math.abs(calc.x - (box.x - box.width)) < 0.6, '末栏边界左拖时相邻栏目不应露出');
+      await assertOnlySelectedTab(swipePage, 'mine');
+    },
+  });
+  await assertOnlySelectedTab(swipePage, 'mine');
+  await waitForPageAligned(swipePage, 4);
+
+  // 依次右滑：我的 → 计算 → 食物 → 饮食 → 主页，每栏松手后轨道对齐到对应栏目
   for (const target of ['calc', 'food', 'diet', 'home']) {
     await swipeGesture(swipePage, 'right');
     await waitForSelectedTab(swipePage, target);
     await assertOnlySelectedTab(swipePage, target);
+    await waitForPageAligned(swipePage, tabKeys.indexOf(target));
   }
   await swipeGesture(swipePage, 'right');
   await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
 
   // 栏目状态保留：计算栏目选中 BMI 后滑走再滑回仍为 BMI
   await swipeGesture(swipePage, 'left');
@@ -3231,8 +3337,19 @@ try {
     { timeout: 3000 },
   );
   await assertOnlySelectedTab(swipePage, 'diet');
+  await waitForPageAligned(swipePage, 1);
+
+  // 点击底部栏目直接对齐目标页：饮食 → 食物 → 主页
+  await swipePage.getByTestId('tab-food').click();
+  await waitForSelectedTab(swipePage, 'food');
+  await assertOnlySelectedTab(swipePage, 'food');
+  await waitForPageAligned(swipePage, 2);
+  await swipePage.getByTestId('tab-home').click();
+  await waitForSelectedTab(swipePage, 'home');
+  await assertOnlySelectedTab(swipePage, 'home');
+  await waitForPageAligned(swipePage, 0);
   await swipeContext.close();
-  console.log('✓ 左右滑动切换栏目：五栏顺序切换、边界与短距离不误触、纵向滚动与时间轴拖动不受影响、栏目状态保留');
+  console.log('✓ 左右滑动切换栏目：页面实时跟手、相邻栏目随拖动滑入、松手切换或回弹、边界不位移、五栏顺序切换、纵向滚动与时间轴拖动不受影响、栏目状态保留');
 
   // 9.11 应用内更新（模拟更新清单）：自动检查、更新红点与弹窗、Web 端安装提示、24 小时节流、手动检查与失败提示
   let updateRouteMode = 'available';
@@ -3274,7 +3391,7 @@ try {
   assert((await updatePage.getByTestId('tab-home-badge').count()) === 0, '更新红点只应显示在我的栏目');
   await updatePage.getByTestId('tab-mine').click();
   await updatePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
-  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  await waitForUpdateText('mine-update-status', '发现新版本 0.31.0');
   assert(
     (await styleOf(updatePage.getByTestId('mine-update-status'), 'color')) === 'rgb(127, 181, 230)',
     '发现新版本提示应使用信息色',
@@ -3292,7 +3409,7 @@ try {
   await updateSheet.waitFor({ state: 'visible', timeout: 3000 });
   await updatePage.waitForTimeout(360);
   assert(
-    (await updatePage.getByTestId('update-modal-title').textContent()) === '发现新版本 0.30.0',
+    (await updatePage.getByTestId('update-modal-title').textContent()) === '发现新版本 0.31.0',
     '更新弹窗标题应显示新版本号',
   );
   assert(
@@ -3344,7 +3461,7 @@ try {
   await updatePage.screenshot({ path: path.join(outDir, '27-update-error.png') });
   await updatePage.getByTestId('update-modal-cancel').click();
   await updateSheet.waitFor({ state: 'hidden', timeout: 3000 });
-  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  await waitForUpdateText('mine-update-status', '发现新版本 0.31.0');
 
   // 清空用户数据保留更新检查时间戳，24 小时内重载页面不再自动请求清单
   const stampBeforeClear = await updatePage.evaluate(() => {
@@ -3430,7 +3547,7 @@ try {
   // 手动检查：发现新版本时直接打开更新弹窗并显示更新红点
   updateRouteMode = 'available';
   await updatePage.getByTestId('mine-check-update').click();
-  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  await waitForUpdateText('mine-update-status', '发现新版本 0.31.0');
   await updateSheet.waitFor({ state: 'visible', timeout: 3000 });
   await updatePage.waitForTimeout(320);
   assert(updateRouteHits === 5, `手动检查发现新版本应请求一次更新清单，实际 ${updateRouteHits} 次`);
@@ -3441,7 +3558,7 @@ try {
   );
   await updatePage.getByTestId('update-modal-cancel').click();
   await updateSheet.waitFor({ state: 'hidden', timeout: 3000 });
-  await waitForUpdateText('mine-update-status', '发现新版本 0.30.0');
+  await waitForUpdateText('mine-update-status', '发现新版本 0.31.0');
   assert(
     ((await updatePage.getByTestId('mine-check-update').textContent()) ?? '') === '查看更新',
     '发现新版本后更新按钮应变为“查看更新”',
@@ -3856,12 +3973,14 @@ try {
   );
   await swipeGesture(reducedPage, 'left');
   await waitForSelectedTab(reducedPage, 'food');
+  await waitForPageAligned(reducedPage, 2);
   assert(
     (await styleOf(reducedPage.getByTestId('swipe-pages'), 'opacity')) === '1',
-    '减弱动效模式下滑动切换栏目应立即完成，不保留半透明过渡',
+    '减弱动效模式下滑动切换栏目应立即对齐到目标页，不保留半透明过渡',
   );
   await swipeGesture(reducedPage, 'right');
   await waitForSelectedTab(reducedPage, 'diet');
+  await waitForPageAligned(reducedPage, 1);
   await reducedContext.close();
   console.log('✓ 减弱动效模式下打卡、体重弹窗、饮食时间弹层与左右滑动切换栏目正常');
 

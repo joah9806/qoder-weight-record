@@ -16,7 +16,6 @@ import { MineScreen } from './src/components/MineScreen';
 import { RecordTable } from './src/components/RecordTable';
 import { SwipePages } from './src/components/SwipePages';
 import { WeightModal } from './src/components/WeightModal';
-import type { SwipeDirection } from './src/swipe';
 import {
   DEFAULT_HOME_RANGE,
   findEarliestRecordDate,
@@ -228,10 +227,17 @@ export default function App() {
 
   const activeIndex = TAB_ORDER.indexOf(activeTab);
 
-  // 左右滑动按栏目顺序切换相邻栏目，边界处保持不变；切换时收起键盘避免输入框残留在隐藏页面
-  const handleSwipeTab = useCallback((direction: SwipeDirection) => {
+  // 左右滑动或点击底部栏目切换栏目，边界处保持不变；切换时收起键盘避免输入框残留在非当前栏目
+  const handlePageIndexChange = useCallback((index: number) => {
+    const nextTab = TAB_ORDER[index];
+    if (nextTab === undefined) return;
     Keyboard.dismiss();
-    setActiveTab((current) => TAB_ORDER[TAB_ORDER.indexOf(current) + direction] ?? current);
+    setActiveTab(nextTab);
+  }, []);
+
+  const handleTabPress = useCallback((tab: TabKey) => {
+    Keyboard.dismiss();
+    setActiveTab(tab);
   }, []);
 
   const closeModal = useCallback(() => setEditingDate(null), []);
@@ -365,12 +371,8 @@ export default function App() {
             dietModal === null
           }
         >
-          <SwipePages
-            canGoPrev={activeIndex > 0}
-            canGoNext={activeIndex >= 0 && activeIndex < TAB_ORDER.length - 1}
-            onSwipe={handleSwipeTab}
-          >
-            <View style={[styles.page, activeTab !== 'home' && styles.hidden]}>
+          <SwipePages activeIndex={activeIndex} onIndexChange={handlePageIndexChange}>
+            <View style={styles.page}>
               <RecordTable
                 dateKeys={dateKeys}
                 records={records}
@@ -381,7 +383,7 @@ export default function App() {
               />
               <DateRangeBar selection={range} onPress={() => setRangeModalVisible(true)} />
             </View>
-            <View style={[styles.page, activeTab !== 'diet' && styles.hidden]}>
+            <View style={styles.page}>
               <DietScreen
                 data={dietData}
                 dateKey={dietDate}
@@ -397,7 +399,7 @@ export default function App() {
                 testIDPrefix="diet-range"
               />
             </View>
-            <View style={[styles.page, activeTab !== 'food' && styles.hidden]}>
+            <View style={styles.page}>
               <FoodScreen
                 foods={foods}
                 onAdd={handleAddFood}
@@ -405,7 +407,7 @@ export default function App() {
                 onDelete={handleDeleteFood}
               />
             </View>
-            <View style={[styles.page, activeTab !== 'calc' && styles.hidden]}>
+            <View style={styles.page}>
               <CalcScreen
                 records={records}
                 latestWeight={latestWeight}
@@ -414,7 +416,7 @@ export default function App() {
                 dataVersion={dataVersion}
               />
             </View>
-            <View style={[styles.page, activeTab !== 'mine' && styles.hidden]}>
+            <View style={styles.page}>
               <MineScreen
                 records={records}
                 dietData={dietData}
@@ -430,7 +432,7 @@ export default function App() {
             <BottomTabs
               activeTab={activeTab}
               updateBadge={update.manifest !== null}
-              onChange={setActiveTab}
+              onChange={handleTabPress}
             />
           )}
         </KeyboardAvoidingView>
@@ -498,9 +500,6 @@ function createStyles(colors: ThemeColors) {
       flex: 1,
       paddingHorizontal: 12,
       paddingVertical: 8,
-    },
-    hidden: {
-      display: 'none',
     },
   });
 }

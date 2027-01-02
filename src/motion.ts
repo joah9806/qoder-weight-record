@@ -24,6 +24,7 @@ export const MOTION = {
   checkOut: 110,
   chartFade: 140,
   errorIn: 140,
+  pageSettle: 220,
 } as const;
 
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
