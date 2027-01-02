@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Qoder KY",
+    "name": "生命力药水",
     "slug": "qoder-weight-record",
-    "version": "0.26.0",
+    "version": "0.27.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,9 +12,8 @@
     "android": {
       "package": "com.qoder.weightrecord",
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
