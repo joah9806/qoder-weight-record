@@ -4,6 +4,7 @@ import {
   buildRecentDateKeys,
   formatShortDate,
   formatWeight,
+  parseRecordsMap,
   parseWeightInput,
   setWeight,
   toDateKey,
@@ -105,5 +106,32 @@ describe('体重输入校验与格式化', () => {
     expect(formatWeight(150.2)).toBe('150.2');
     expect(formatWeight(72.0)).toBe('72.0');
     expect(formatWeight(152.56)).toBe('152.6');
+  });
+});
+
+describe('记录解析清洗', () => {
+  it('非对象输入返回空记录', () => {
+    expect(parseRecordsMap(null)).toEqual({});
+    expect(parseRecordsMap([])).toEqual({});
+    expect(parseRecordsMap('bad')).toEqual({});
+  });
+
+  it('只保留合法日期、有效体重与已勾选项目', () => {
+    const parsed = parseRecordsMap({
+      '2027-01-01': { weight: 150.26, breakfast: true, lunch: false, extra: 'x' },
+      '2027-01-02': { weight: 0, cardio: true },
+      '2027-01-03': { weight: 1000, dinner: true },
+      '2027-01-04': { strength: 'yes' },
+      '2027-01-05': {},
+      '2027-02-30': { weight: 150 },
+      'bad-date': { weight: 150 },
+      '2027-01-06': 'broken',
+      '2027-01-07': null,
+    });
+    expect(parsed).toEqual({
+      '2027-01-01': { weight: 150.3, breakfast: true },
+      '2027-01-02': { cardio: true },
+      '2027-01-03': { dinner: true },
+    });
   });
 });

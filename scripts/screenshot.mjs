@@ -1,4 +1,4 @@
-// 截图验证脚本：启动本地静态服务器加载 dist/web，用本机 Edge 以手机视口验证打卡、录入、持久化流程并输出截图到 docs/screenshots。
+// 截图验证脚本：启动本地静态服务器加载 dist/web，用本机 Edge 以手机视口验证五个栏目（主页 / 饮食 / 食物 / 计算 / 我的）、数据导出导入与清空、录入与持久化流程并输出截图到 docs/screenshots。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -160,7 +160,7 @@ try {
   };
   const selectDietFeature = (key) => selectDietFeatureOn(page, key);
 
-  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/食物/计算四栏；今天排在最上面，且不显示一个月前的日期
+  // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/食物/计算/我的五栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   const appRoot = page.getByTestId('app-root');
@@ -184,30 +184,36 @@ try {
   const homeTab = page.getByTestId('tab-home');
   const dietTab = page.getByTestId('tab-diet');
   const calcTab = page.getByTestId('tab-calc');
+  const mineTab = page.getByTestId('tab-mine');
   assert(
     (await homeTab.isVisible()) &&
       (await dietTab.isVisible()) &&
       (await foodTab.isVisible()) &&
-      (await calcTab.isVisible()),
-    '底部应显示“主页”“饮食”“食物”“计算”四个栏目',
+      (await calcTab.isVisible()) &&
+      (await mineTab.isVisible()),
+    '底部应显示“主页”“饮食”“食物”“计算”“我的”五个栏目',
   );
   assert(((await homeTab.textContent()) ?? '').includes('主页'), '第一栏应为“主页”');
   assert(((await dietTab.textContent()) ?? '').includes('饮食'), '第二栏应为“饮食”');
   assert(((await foodTab.textContent()) ?? '').includes('食物'), '第三栏应为“食物”');
   assert(((await calcTab.textContent()) ?? '').includes('计算'), '第四栏应为“计算”');
+  assert(((await mineTab.textContent()) ?? '').includes('我的'), '第五栏应为“我的”');
   const homeTabBox = await homeTab.boundingBox();
   const dietTabBox = await dietTab.boundingBox();
   const foodTabBox = await foodTab.boundingBox();
   const calcTabBox = await calcTab.boundingBox();
+  const mineTabBox = await mineTab.boundingBox();
   assert(
     homeTabBox !== null &&
       dietTabBox !== null &&
       foodTabBox !== null &&
       calcTabBox !== null &&
+      mineTabBox !== null &&
       homeTabBox.x < dietTabBox.x &&
       dietTabBox.x < foodTabBox.x &&
-      foodTabBox.x < calcTabBox.x,
-    '底部栏目顺序应为主页、饮食、食物、计算',
+      foodTabBox.x < calcTabBox.x &&
+      calcTabBox.x < mineTabBox.x,
+    '底部栏目顺序应为主页、饮食、食物、计算、我的',
   );
   assert((await homeTab.getAttribute('aria-selected')) === 'true', '默认应选中主页栏目');
   assert((await page.getByTestId('tab-indicator').count()) === 0, '栏目上方不应显示选中横杆');
@@ -215,8 +221,9 @@ try {
     (await page.getByTestId('tab-icon-home').isVisible()) &&
       (await page.getByTestId('tab-icon-diet').isVisible()) &&
       (await page.getByTestId('tab-icon-food').isVisible()) &&
-      (await page.getByTestId('tab-icon-calc').isVisible()),
-    '主页、饮食、食物和计算栏目应显示图标',
+      (await page.getByTestId('tab-icon-calc').isVisible()) &&
+      (await page.getByTestId('tab-icon-mine').isVisible()),
+    '主页、饮食、食物、计算和我的栏目应显示图标',
   );
   const todayBox = await cell(today, 'weight').boundingBox();
   const yesterdayBox = await cell(yesterday, 'weight').boundingBox();
@@ -231,7 +238,7 @@ try {
   assert((await cell(outOfRange, 'weight').count()) === 0, '超过最近一个月的日期不应显示');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '01-home-empty.png') });
-  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部四栏栏目正确`);
+  console.log(`✓ 首屏加载：今天 ${today} 在最上面，空表状态与底部五栏栏目正确`);
 
   // 1.1 计算栏目顶部功能按钮：体重趋势 / 每日营养素 / BMI 计算，默认显示体重趋势，仅当前功能可见
   await calcTab.click();
@@ -2427,6 +2434,568 @@ try {
   await calcTab.click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   console.log('✓ 食物栏目：表单校验、添加、编辑、删除、按最新排序、深色截图与本地持久化正常');
+
+  // 9.9 我的栏目：数据概览、导出下载、导入校验 / 确认 / 覆盖、清空确认、计算页重载、深浅主题与空数据导出
+  const mineContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+  });
+  const mineSeed = {
+    records: {
+      [twoDaysAgo]: { weight: 152.6, breakfast: true, lunch: true },
+      [yesterday]: { weight: 151.8, dinner: true },
+      [today]: { cardio: true },
+    },
+    diet: {
+      defaultWindowStart: '10:00',
+      days: {
+        [yesterday]: { windowStart: '10:00', meals: { dinner: '18:00' } },
+        [today]: { windowStart: '10:00', meals: { breakfast: '10:30', lunch: '12:15' } },
+      },
+    },
+    foods: [
+      { id: 'food-a', name: '鸡胸肉', protein: 20.5, carbs: 0, fat: 5 },
+      { id: 'food-b', name: '米饭', protein: 2.6, carbs: 25.9, fat: 0.3 },
+    ],
+    settings: {
+      bmiHeight: '168.5',
+      macroRates: { protein: '1.2' },
+      homeRange: { mode: 'recent', days: 30 },
+      dietRange: { mode: 'recent', days: 7 },
+    },
+  };
+  await mineContext.addInitScript(
+    ({ seed }) => {
+      if (window.localStorage.getItem('qoder:seed:v1') !== null) return;
+      window.localStorage.setItem('qoder:records:v1', JSON.stringify(seed.records));
+      window.localStorage.setItem('qoder:diet:v1', JSON.stringify(seed.diet));
+      window.localStorage.setItem('qoder:foods:v1', JSON.stringify(seed.foods));
+      window.localStorage.setItem('qoder:bmi-height:v1', JSON.stringify(seed.settings.bmiHeight));
+      window.localStorage.setItem('qoder:macro-rates:v1', JSON.stringify(seed.settings.macroRates));
+      window.localStorage.setItem('qoder:home-range:v1', JSON.stringify(seed.settings.homeRange));
+      window.localStorage.setItem('qoder:diet-range:v1', JSON.stringify(seed.settings.dietRange));
+      window.localStorage.setItem('qoder:seed:v1', '1');
+    },
+    { seed: mineSeed },
+  );
+  const minePage = await mineContext.newPage();
+  minePage.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`mine console: ${msg.text()}`);
+  });
+  minePage.on('pageerror', (err) => errors.push(`mine pageerror: ${err.message}`));
+  const waitForMineText = async (testId, expected, timeout = 3000) => {
+    await minePage.waitForFunction(
+      ({ id, text }) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === text,
+      { id: testId, text: expected },
+      { timeout },
+    );
+  };
+  const chooseImportFile = async (name, content) => {
+    const [chooser] = await Promise.all([
+      minePage.waitForEvent('filechooser', { timeout: 3000 }),
+      minePage.getByTestId('mine-import-button').click(),
+    ]);
+    await chooser.setFiles({
+      name,
+      mimeType: 'application/json',
+      buffer: Buffer.from(content, 'utf8'),
+    });
+  };
+  await minePage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await minePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible', timeout: 15000 });
+  await minePage.getByTestId('tab-mine').click();
+  await minePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  assert((await minePage.getByTestId('tab-mine').getAttribute('aria-selected')) === 'true', '点击后应选中我的栏目');
+  assert((await minePage.getByTestId('tab-icon-mine').isVisible()), '我的栏目应显示人像图标');
+  assert((await minePage.getByTestId('mine-brand-name').textContent()) === '生命力药水', '我的栏目应显示应用名称');
+  assert((await minePage.getByTestId('mine-about-name').textContent()) === '生命力药水', '关于卡片应显示应用名称');
+  assert((await minePage.getByTestId('mine-version').textContent()) === '0.28.0', '关于卡片应显示版本号 0.28.0');
+  assert((await minePage.getByTestId('mine-stat-checkin').textContent()) === '3', '打卡天数应为 3 天');
+  assert((await minePage.getByTestId('mine-stat-weight').textContent()) === '2', '体重记录应为 2 条');
+  assert((await minePage.getByTestId('mine-stat-meal').textContent()) === '3', '饮食餐次应为 3 餐');
+  assert((await minePage.getByTestId('mine-stat-food').textContent()) === '2', '自定义食物应为 2 个');
+  assert(
+    (await minePage.getByTestId('mine-stat-range').textContent()) === `${twoDaysAgo} 至 ${today}`,
+    '记录日期应显示最早至最近日期',
+  );
+  assert((await minePage.getByTestId('mine-export-button').textContent()) === '导出数据', '应显示导出数据按钮');
+  assert((await minePage.getByTestId('mine-import-button').textContent()) === '导入数据', '应显示导入数据按钮');
+  assert((await minePage.getByTestId('mine-clear-button').textContent()) === '清空本机数据', '应显示清空本机数据按钮');
+  assert((await minePage.getByTestId('mine-status').count()) === 0, '初始不应显示状态提示');
+  assert(
+    (await styleOf(minePage.getByTestId('mine-export-button-surface'), 'background-color')) === 'rgb(88, 214, 141)',
+    '深色模式导出按钮应使用深色主题强调色',
+  );
+  await minePage.waitForTimeout(300);
+  await minePage.screenshot({ path: path.join(outDir, '21-mine-dark.png') });
+
+  // 导出：浏览器下载 JSON 备份文件，内容包含全部数据与设置
+  const downloadPromise = minePage.waitForEvent('download', { timeout: 5000 });
+  await minePage.getByTestId('mine-export-button').click();
+  const download = await downloadPromise;
+  const exportFilename = download.suggestedFilename();
+  assert(
+    /^lifeforce-potion-backup-\d{4}-\d{2}-\d{2}\.json$/.test(exportFilename),
+    `导出文件名应包含日期，实际为 ${exportFilename}`,
+  );
+  const downloadPath = await download.path();
+  assert(downloadPath !== null, '应能读取下载文件');
+  const exportedText = await fs.promises.readFile(downloadPath, 'utf8');
+  const exported = JSON.parse(exportedText);
+  assert(
+    exported.format === 'lifeforce-potion-backup' && exported.version === 1 && exported.appVersion === '0.28.0',
+    '导出文件应包含格式标识、版本与当前应用版本',
+  );
+  assert(
+    typeof exported.exportedAt === 'string' && !Number.isNaN(Date.parse(exported.exportedAt)),
+    '导出文件应包含合法的导出时间',
+  );
+  assert(
+    exported.data.records?.[twoDaysAgo]?.weight === 152.6 &&
+      exported.data.records?.[twoDaysAgo]?.breakfast === true &&
+      exported.data.records?.[yesterday]?.dinner === true &&
+      exported.data.records?.[today]?.cardio === true,
+    '导出文件应包含全部打卡记录',
+  );
+  assert(
+    exported.data.diet?.days?.[today]?.meals?.breakfast === '10:30' &&
+      exported.data.diet?.days?.[yesterday]?.meals?.dinner === '18:00',
+    '导出文件应包含全部饮食记录',
+  );
+  assert(
+    Array.isArray(exported.data.foods) &&
+      exported.data.foods.length === 2 &&
+      exported.data.foods[0]?.name === '鸡胸肉' &&
+      exported.data.foods[1]?.name === '米饭',
+    '导出文件应包含自定义食物库',
+  );
+  assert(
+    exported.data.settings?.bmiHeight === '168.5' &&
+      exported.data.settings?.macroRates?.protein === '1.2' &&
+      exported.data.settings?.homeRange?.mode === 'recent' &&
+      exported.data.settings?.homeRange?.days === 30 &&
+      exported.data.settings?.dietRange?.mode === 'recent' &&
+      exported.data.settings?.dietRange?.days === 7,
+    '导出文件应包含身高、营养素目标与日期范围设置',
+  );
+  await waitForMineText('mine-status', `已下载备份文件 ${exportFilename}`);
+  assert(
+    (await styleOf(minePage.getByTestId('mine-status'), 'color')) === 'rgb(88, 214, 141)',
+    '导出成功提示应使用强调色',
+  );
+
+  // 导入非法文件：错误提示且不弹确认、不改动现有数据
+  await chooseImportFile('broken.json', '{not json');
+  await waitForMineText('mine-status', '文件不是有效的 JSON 格式');
+  assert(
+    (await styleOf(minePage.getByTestId('mine-status'), 'color')) === 'rgb(229, 128, 111)',
+    '导入错误提示应使用警示色',
+  );
+  assert((await minePage.getByTestId('mine-import-confirm-sheet').count()) === 0, '无效文件不应弹出确认面板');
+  await chooseImportFile('other.json', '{"format":"other-app"}');
+  await waitForMineText('mine-status', '这不是「生命力药水」的备份文件');
+  assert((await minePage.getByTestId('mine-stat-checkin').textContent()) === '3', '导入失败后数据应保持不变');
+  assert((await minePage.getByTestId('mine-stat-food').textContent()) === '2', '导入失败后食物库应保持不变');
+
+  // 导入合法备份：确认面板展示来源文件、导出时间与内容摘要，取消不覆盖
+  const importedData = {
+    records: { [fiveDaysAgo]: { weight: 149.2, breakfast: true, dinner: true } },
+    diet: {
+      defaultWindowStart: '08:00',
+      days: {
+        [yesterday]: { windowStart: '08:00', meals: { breakfast: '08:15' } },
+      },
+    },
+    foods: [
+      { id: 'import-1', name: '导入燕麦', protein: 15, carbs: 60, fat: 7 },
+      { id: 'import-2', name: '导入鸡蛋', protein: 13, carbs: 1, fat: 10 },
+      { id: 'import-3', name: '导入牛奶', protein: 3, carbs: 5, fat: 4 },
+    ],
+    settings: {
+      bmiHeight: '175',
+      macroRates: { protein: '1.5', carbs: '3' },
+      homeRange: { mode: 'recent', days: 14 },
+      dietRange: { mode: 'recent', days: 30 },
+    },
+  };
+  const importedBackupText = `${JSON.stringify(
+    {
+      format: 'lifeforce-potion-backup',
+      version: 1,
+      exportedAt: '2027-01-02T08:00:00.000Z',
+      appVersion: '0.28.0',
+      data: importedData,
+    },
+    null,
+    2,
+  )}\n`;
+  const importSheet = minePage.getByTestId('mine-import-confirm-sheet');
+  await chooseImportFile('my-backup.json', importedBackupText);
+  await importSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await minePage.waitForTimeout(320);
+  assert(
+    (await minePage.getByTestId('mine-import-confirm-title').textContent()) === '导入备份数据',
+    '导入确认面板标题应为“导入备份数据”',
+  );
+  assert(
+    (await minePage.getByTestId('mine-import-confirm-message').textContent()) ===
+      '导入会覆盖本机现有的全部数据，且无法撤销。',
+    '导入确认面板应提示覆盖且无法撤销',
+  );
+  assert(
+    (await minePage.getByTestId('mine-import-confirm-detail-来源文件').textContent()) === 'my-backup.json',
+    '导入确认面板应显示来源文件名',
+  );
+  const exportedTimeLabel = (await minePage.getByTestId('mine-import-confirm-detail-导出时间').textContent()) ?? '';
+  assert(
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(exportedTimeLabel),
+    `导入确认面板应按本地时间显示导出时间，实际为 ${exportedTimeLabel}`,
+  );
+  assert(
+    (await minePage.getByTestId('mine-import-confirm-detail-备份内容').textContent()) ===
+      '打卡 1 天 · 体重 1 条 · 餐次 1 餐 · 食物 3 个',
+    '导入确认面板应显示备份内容摘要',
+  );
+  await minePage.screenshot({ path: path.join(outDir, '22-mine-import-confirm.png') });
+  await minePage.getByTestId('mine-import-confirm-cancel').click();
+  await importSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  assert((await minePage.getByTestId('mine-stat-checkin').textContent()) === '3', '取消导入后数据应保持不变');
+  assert((await minePage.getByTestId('mine-stat-food').textContent()) === '2', '取消导入后食物库应保持不变');
+  assert((await minePage.getByTestId('mine-status').count()) === 0, '取消导入后不应显示状态提示');
+
+  // 确认导入：覆盖本机全部数据并刷新概览、主页、食物、计算页与本地存储
+  await chooseImportFile('my-backup.json', importedBackupText);
+  await importSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await minePage.getByTestId('mine-import-confirm-confirm').click();
+  await importSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  await waitForMineText('mine-status', '导入成功：打卡 1 天 · 体重 1 条 · 餐次 1 餐 · 食物 3 个');
+  await waitForMineText('mine-stat-checkin', '1');
+  assert((await minePage.getByTestId('mine-stat-weight').textContent()) === '1', '导入后体重记录应为 1 条');
+  assert((await minePage.getByTestId('mine-stat-meal').textContent()) === '1', '导入后饮食餐次应为 1 餐');
+  assert((await minePage.getByTestId('mine-stat-food').textContent()) === '3', '导入后自定义食物应为 3 个');
+  assert(
+    (await minePage.getByTestId('mine-stat-range').textContent()) === `${fiveDaysAgo} 至 ${yesterday}`,
+    '导入后记录日期应更新',
+  );
+  await minePage.waitForFunction(
+    (day) => {
+      try {
+        const records = JSON.parse(window.localStorage.getItem('qoder:records:v1') ?? 'null');
+        const foods = JSON.parse(window.localStorage.getItem('qoder:foods:v1') ?? 'null');
+        return (
+          records?.[day]?.weight === 149.2 &&
+          records?.[day]?.breakfast === true &&
+          records?.[day]?.dinner === true &&
+          Array.isArray(foods) &&
+          foods.length === 3 &&
+          JSON.parse(window.localStorage.getItem('qoder:bmi-height:v1') ?? 'null') === '175' &&
+          JSON.parse(window.localStorage.getItem('qoder:macro-rates:v1') ?? 'null')?.protein === '1.5' &&
+          JSON.parse(window.localStorage.getItem('qoder:home-range:v1') ?? 'null')?.days === 14 &&
+          JSON.parse(window.localStorage.getItem('qoder:diet-range:v1') ?? 'null')?.days === 30
+        );
+      } catch {
+        return false;
+      }
+    },
+    fiveDaysAgo,
+    { timeout: 3000 },
+  );
+  const storedAfterImport = await minePage.evaluate(() => ({
+    records: JSON.parse(window.localStorage.getItem('qoder:records:v1') ?? 'null'),
+    diet: JSON.parse(window.localStorage.getItem('qoder:diet:v1') ?? 'null'),
+    foods: JSON.parse(window.localStorage.getItem('qoder:foods:v1') ?? 'null'),
+    height: JSON.parse(window.localStorage.getItem('qoder:bmi-height:v1') ?? 'null'),
+    macroRates: JSON.parse(window.localStorage.getItem('qoder:macro-rates:v1') ?? 'null'),
+    homeRange: JSON.parse(window.localStorage.getItem('qoder:home-range:v1') ?? 'null'),
+    dietRange: JSON.parse(window.localStorage.getItem('qoder:diet-range:v1') ?? 'null'),
+  }));
+  assert(
+    JSON.stringify(storedAfterImport.records) === JSON.stringify(importedData.records),
+    '导入后打卡记录应整体替换并写入存储',
+  );
+  assert(
+    storedAfterImport.diet?.defaultWindowStart === '08:00' &&
+      storedAfterImport.diet?.days?.[yesterday]?.meals?.breakfast === '08:15' &&
+      Object.keys(storedAfterImport.diet?.days ?? {}).length === 1,
+    '导入后饮食记录应整体替换并写入存储',
+  );
+  assert(
+    storedAfterImport.foods?.length === 3 &&
+      storedAfterImport.foods[0]?.name === '导入燕麦' &&
+      storedAfterImport.foods[2]?.name === '导入牛奶',
+    '导入后食物库应整体替换并写入存储',
+  );
+  assert(
+    storedAfterImport.height === '175' &&
+      storedAfterImport.macroRates?.protein === '1.5' &&
+      storedAfterImport.macroRates?.carbs === '3' &&
+      storedAfterImport.macroRates?.fat === undefined &&
+      storedAfterImport.homeRange?.days === 14 &&
+      storedAfterImport.dietRange?.days === 30,
+    '导入后身高、营养素目标与日期范围设置应覆盖写入存储',
+  );
+
+  await minePage.getByTestId('tab-home').click();
+  await minePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible' });
+  assert(
+    (await minePage.getByTestId(`cell-${today}-weight`).textContent()) === '',
+    '导入后今天主页体重应为空',
+  );
+  await minePage.waitForFunction(
+    (id) => document.querySelector(`[data-testid="${id}"]`)?.textContent === '149.2',
+    `cell-${fiveDaysAgo}-weight`,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId(`cell-${fiveDaysAgo}-weight`).textContent()) === '149.2' &&
+      (await minePage.getByTestId(`cell-${fiveDaysAgo}-breakfast`).textContent()) === '✓' &&
+      (await minePage.getByTestId(`cell-${fiveDaysAgo}-dinner`).textContent()) === '✓',
+    '导入后主页应立即显示新的体重与打卡',
+  );
+
+  await minePage.getByTestId('tab-calc').click();
+  await selectCalcFeatureOn(minePage, 'bmi');
+  await minePage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="bmi-height-input"]')?.value === '175' &&
+      document.querySelector('[data-testid="bmi-weight-input"]')?.value === '149.2' &&
+      document.querySelector('[data-testid="bmi-value"]')?.textContent === '24.4',
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId('bmi-height-input').inputValue()) === '175' &&
+      (await minePage.getByTestId('bmi-weight-input').inputValue()) === '149.2' &&
+      (await minePage.getByTestId('bmi-value').textContent()) === '24.4',
+    '导入后 BMI 计算应立即载入新的身高并按最新体重重算',
+  );
+  await selectCalcFeatureOn(minePage, 'macro');
+  await minePage.getByTestId('macro-card').waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="macro-protein-input"]')?.value === '1.5' &&
+      document.querySelector('[data-testid="macro-carbs-input"]')?.value === '3' &&
+      document.querySelector('[data-testid="macro-fat-input"]')?.value === '0.6',
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId('macro-protein-input').inputValue()) === '1.5' &&
+      (await minePage.getByTestId('macro-carbs-input').inputValue()) === '3' &&
+      (await minePage.getByTestId('macro-fat-input').inputValue()) === '0.6',
+    '导入后每日营养素目标应立即载入新的每公斤克数，未保存项保持默认值',
+  );
+
+  await minePage.getByTestId('tab-food').click();
+  await minePage.getByTestId('food-screen').waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    () => document.querySelector('[data-testid="food-name-0"]')?.textContent === '导入燕麦',
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.locator('[data-testid^="food-row-"]').count()) === 3 &&
+      (await minePage.getByTestId('food-name-0').textContent()) === '导入燕麦' &&
+      (await minePage.getByTestId('food-name-1').textContent()) === '导入鸡蛋' &&
+      (await minePage.getByTestId('food-name-2').textContent()) === '导入牛奶',
+    '导入后食物栏目应立即显示新的自定义食物',
+  );
+
+  // 清空确认：深色样式截图与取消保留数据
+  await minePage.getByTestId('tab-mine').click();
+  await minePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  await minePage.getByTestId('mine-clear-button').click();
+  const clearSheet = minePage.getByTestId('mine-clear-confirm-sheet');
+  await clearSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await minePage.waitForTimeout(320);
+  assert(
+    (await minePage.getByTestId('mine-clear-confirm-title').textContent()) === '清空本机数据',
+    '清空确认面板标题应为“清空本机数据”',
+  );
+  assert(
+    (await minePage.getByTestId('mine-clear-confirm-message').textContent()) ===
+      '将删除本机上的全部打卡记录、饮食记录、自定义食物与设置，且无法恢复。建议先导出备份。',
+    '清空确认面板应提示删除范围且无法恢复',
+  );
+  assert(
+    (await minePage.getByTestId('mine-clear-confirm-confirm').textContent()) === '确认清空',
+    '清空确认按钮应为“确认清空”',
+  );
+  await minePage.screenshot({ path: path.join(outDir, '23-mine-clear-confirm.png') });
+  await minePage.getByTestId('mine-clear-confirm-cancel').click();
+  await clearSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  assert((await minePage.getByTestId('mine-stat-checkin').textContent()) === '1', '取消清空后数据应保留');
+  assert((await minePage.getByTestId('mine-stat-food').textContent()) === '3', '取消清空后食物库应保留');
+  assert((await minePage.getByTestId('mine-status').count()) === 0, '取消清空后不应显示状态提示');
+
+  // 浅色主题：我的栏目主题校验与截图
+  await minePage.emulateMedia({ colorScheme: 'light' });
+  await minePage.waitForTimeout(250);
+  assert(
+    (await styleOf(minePage.getByTestId('mine-profile-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式我的栏目卡片应为白色',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-brand-name'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式应用名称应为黑色',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-stat-checkin'), 'color')) === 'rgb(15, 23, 19)',
+    '浅色模式统计数字应为黑色',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-export-button-surface'), 'background-color')) === 'rgb(21, 128, 61)',
+    '浅色模式导出按钮应使用浅色主题强调色',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-import-button-surface'), 'background-color')) === 'rgb(247, 249, 248)',
+    '浅色模式导入按钮应使用浅色输入框底色',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-clear-button').getByText('清空本机数据'), 'color')) ===
+      'rgb(192, 57, 43)',
+    '浅色模式清空按钮文字应使用浅色主题警示色',
+  );
+  await minePage.getByTestId('mine-screen').evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await minePage.waitForTimeout(250);
+  await minePage.screenshot({ path: path.join(outDir, '24-mine-light.png') });
+
+  // 确认清空：浅色确认面板样式、数据归零与全部存储清理，主页 / 计算页同步刷新
+  await minePage.getByTestId('mine-clear-button').click();
+  await clearSheet.waitFor({ state: 'visible', timeout: 3000 });
+  await minePage.waitForTimeout(320);
+  assert(
+    (await styleOf(clearSheet, 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式清空确认面板应为白色背景',
+  );
+  assert(
+    (await styleOf(minePage.getByTestId('mine-clear-confirm-confirm-surface'), 'background-color')) ===
+      'rgb(192, 57, 43)',
+    '浅色模式危险确认按钮应使用浅色主题警示色',
+  );
+  await minePage.getByTestId('mine-clear-confirm-confirm').click();
+  await clearSheet.waitFor({ state: 'hidden', timeout: 3000 });
+  await waitForMineText('mine-status', '已清空本机全部数据');
+  assert(
+    (await styleOf(minePage.getByTestId('mine-status'), 'color')) === 'rgb(21, 128, 61)',
+    '浅色模式清空成功提示应使用深绿色',
+  );
+  for (const [id, expected] of [
+    ['mine-stat-checkin', '0'],
+    ['mine-stat-weight', '0'],
+    ['mine-stat-meal', '0'],
+    ['mine-stat-food', '0'],
+  ]) {
+    assert((await minePage.getByTestId(id).textContent()) === expected, `清空后 ${id} 应为 ${expected}`);
+  }
+  assert((await minePage.getByTestId('mine-stat-range').textContent()) === '暂无记录', '清空后记录日期应显示暂无记录');
+  await minePage.waitForFunction(
+    () => {
+      try {
+        const records = JSON.parse(window.localStorage.getItem('qoder:records:v1') ?? '{}');
+        const foods = JSON.parse(window.localStorage.getItem('qoder:foods:v1') ?? '[]');
+        const diet = JSON.parse(window.localStorage.getItem('qoder:diet:v1') ?? 'null');
+        return (
+          Object.keys(records).length === 0 &&
+          foods.length === 0 &&
+          (diet === null || Object.keys(diet.days ?? {}).length === 0) &&
+          window.localStorage.getItem('qoder:bmi-height:v1') === null &&
+          window.localStorage.getItem('qoder:macro-rates:v1') === null &&
+          window.localStorage.getItem('qoder:home-range:v1') === null &&
+          window.localStorage.getItem('qoder:diet-range:v1') === null
+        );
+      } catch {
+        return false;
+      }
+    },
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.evaluate(() => window.localStorage.getItem('qoder:bmi-height:v1'))) === null &&
+      (await minePage.evaluate(() => window.localStorage.getItem('qoder:macro-rates:v1'))) === null &&
+      (await minePage.evaluate(() => window.localStorage.getItem('qoder:home-range:v1'))) === null &&
+      (await minePage.evaluate(() => window.localStorage.getItem('qoder:diet-range:v1'))) === null,
+    '清空后身高、营养素目标与日期范围存储键应被删除',
+  );
+
+  await minePage.getByTestId('tab-home').click();
+  await minePage.getByTestId(`cell-${today}-weight`).waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    (ids) => ids.every((id) => (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '') === ''),
+    [`cell-${today}-weight`, `cell-${fiveDaysAgo}-weight`, `cell-${fiveDaysAgo}-breakfast`, `cell-${fiveDaysAgo}-dinner`],
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId(`cell-${fiveDaysAgo}-weight`).textContent()) === '' &&
+      (await minePage.getByTestId(`cell-${fiveDaysAgo}-breakfast`).textContent()) === '',
+    '清空后主页打卡与体重应全部清空',
+  );
+
+  await minePage.getByTestId('tab-calc').click();
+  await selectCalcFeatureOn(minePage, 'bmi');
+  await minePage.getByTestId('bmi-height-input').waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="bmi-height-input"]')?.value === '' &&
+      document.querySelector('[data-testid="bmi-weight-input"]')?.value === '',
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId('bmi-height-input').inputValue()) === '' &&
+      (await minePage.getByTestId('bmi-weight-input').inputValue()) === '',
+    '清空后 BMI 计算应恢复为空身高与空体重',
+  );
+  await selectCalcFeatureOn(minePage, 'macro');
+  await minePage.getByTestId('macro-card').waitFor({ state: 'visible' });
+  await minePage.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="macro-protein-input"]')?.value === '0.5' &&
+      document.querySelector('[data-testid="macro-carbs-input"]')?.value === '0.8' &&
+      document.querySelector('[data-testid="macro-fat-input"]')?.value === '0.6',
+    undefined,
+    { timeout: 3000 },
+  );
+  assert(
+    (await minePage.getByTestId('macro-protein-input').inputValue()) === '0.5' &&
+      (await minePage.getByTestId('macro-carbs-input').inputValue()) === '0.8' &&
+      (await minePage.getByTestId('macro-fat-input').inputValue()) === '0.6',
+    '清空后每日营养素目标应恢复为默认值',
+  );
+
+  // 清空后导出空数据备份仍应成功
+  await minePage.getByTestId('tab-mine').click();
+  await minePage.getByTestId('mine-screen').waitFor({ state: 'visible' });
+  const emptyDownloadPromise = minePage.waitForEvent('download', { timeout: 5000 });
+  await minePage.getByTestId('mine-export-button').click();
+  const emptyDownload = await emptyDownloadPromise;
+  const emptyDownloadPath = await emptyDownload.path();
+  assert(emptyDownloadPath !== null, '清空后应能读取下载文件');
+  const emptyExported = JSON.parse(await fs.promises.readFile(emptyDownloadPath, 'utf8'));
+  assert(
+    emptyExported.format === 'lifeforce-potion-backup' &&
+      emptyExported.version === 1 &&
+      Object.keys(emptyExported.data?.records ?? {}).length === 0 &&
+      Object.keys(emptyExported.data?.diet?.days ?? {}).length === 0 &&
+      Array.isArray(emptyExported.data?.foods) &&
+      emptyExported.data.foods.length === 0 &&
+      emptyExported.data?.settings?.bmiHeight === '' &&
+      Object.keys(emptyExported.data?.settings?.macroRates ?? {}).length === 0 &&
+      emptyExported.data?.settings?.homeRange?.mode === 'recent' &&
+      emptyExported.data?.settings?.homeRange?.days === 30 &&
+      emptyExported.data?.settings?.dietRange?.mode === 'recent' &&
+      emptyExported.data?.settings?.dietRange?.days === 7,
+    '清空后导出的备份应为空数据与默认设置',
+  );
+  await waitForMineText('mine-status', `已下载备份文件 ${emptyDownload.suggestedFilename()}`);
+  await mineContext.close();
+  console.log('✓ 我的栏目：数据概览、导出下载、导入校验与覆盖确认、清空确认、计算页重载、深浅主题与空数据导出正常');
 
   // 10. 深浅模式跟随系统：浅色模式白底黑字，可实时切换并恢复深色
   await page.emulateMedia({ colorScheme: 'light' });

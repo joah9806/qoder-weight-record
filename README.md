@@ -1,10 +1,10 @@
 # 生命力药水 — 体重记录表
 
-「生命力药水」是一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练，默认展示最近 30 天，并可在主页底部按日期范围查看；底部提供 **主页 / 饮食 / 食物 / 计算** 四个栏目：饮食栏目顶部通过按钮切换进食窗口（含三餐记录）与饮食概览，按 16+8 法记录三餐是否在 8 小时进食窗口内，底部可像主页一样选择日期范围查看饮食概览，并与主页三餐单向同步；食物栏目可手动添加常吃食物并记录每 100 g 的蛋白质、碳水与脂肪克数，支持编辑与删除；计算栏目顶部通过按钮切换体重趋势图、每日营养素摄入计算（含鸡蛋 / 米饭 / 食用油份数换算）与 BMI 计算，一次只显示当前功能，各功能标题居中，按钮栏可横向滚动便于后续扩展。支持自动跟随系统深浅外观，冷启动时的启动画面为纯白背景。无需注册登录，数据仅保存在本机。
+「生命力药水」是一款极简的每日健康打卡 App（Expo / React Native）：打开就是整页表格，记录**体重（斤）**、**早餐 / 午餐 / 晚餐**、**有氧**与**力量**训练，默认展示最近 30 天，并可在主页底部按日期范围查看；底部提供 **主页 / 饮食 / 食物 / 计算 / 我的** 五个栏目：饮食栏目顶部通过按钮切换进食窗口（含三餐记录）与饮食概览，按 16+8 法记录三餐是否在 8 小时进食窗口内，底部可像主页一样选择日期范围查看饮食概览，并与主页三餐单向同步；食物栏目可手动添加常吃食物并记录每 100 g 的蛋白质、碳水与脂肪克数，支持编辑与删除；计算栏目顶部通过按钮切换体重趋势图、每日营养素摄入计算（含鸡蛋 / 米饭 / 食用油份数换算）与 BMI 计算，一次只显示当前功能，各功能标题居中，按钮栏可横向滚动便于后续扩展；我的栏目展示数据概览与应用信息，支持把全部数据导出为 JSON 备份文件、从备份文件整体导入恢复，以及二次确认后清空本机数据。支持自动跟随系统深浅外观，冷启动时的启动画面为纯白背景。无需注册登录，数据仅保存在本机。
 
 ## 功能
 
-- **底部栏目**：底部固定“主页 / 饮食 / 食物 / 计算”四个带线稿图标的栏目（打卡本、碗筷、苹果与身体秤），选中项以绿色图标和文字标识，不显示选中横杆，可随时切换。
+- **底部栏目**：底部固定“主页 / 饮食 / 食物 / 计算 / 我的”五个带线稿图标的栏目（打卡本、碗筷、苹果、身体秤与人像），选中项以绿色图标和文字标识，不显示选中横杆，可随时切换。
 - **深浅模式**：自动跟随系统外观，深色模式保持原有深色主题，浅色模式为白底黑字的简洁亮色主题；系统切换深浅外观时界面实时更新。
 - **启动画面**：通过 expo-splash-screen 配置插件将冷启动背景设为纯白（#ffffff），不显示图标或占位图，深色模式下同样保持纯白。
 - **交互与动效**：按钮按压有轻微缩放反馈，历史单元格长按时显示绿色进度线，输入框聚焦与校验错误边框平滑过渡，体重弹窗、日期范围面板与饮食时间面板分层入场并快速退出，勾选、计算结果与趋势图切换带克制过渡；系统开启“减弱动态效果”时移除位移与缩放，仅保留必要的透明度变化。
@@ -24,7 +24,10 @@
 - **键盘避让**：键盘弹出时自动隐藏底部栏目栏，并将聚焦的输入框滚动到键盘上方，避免遮挡。
 - **每日营养素计算**：自动读取**今天**的体重（1 斤 = 0.5 kg）用于计算，卡片内不再单独显示今日体重信息；按输入的每公斤蛋白质、碳水、脂肪目标克数（0–20 g/kg，最多两位小数，默认示例为蛋白质 0.5、碳水 0.8、脂肪 0.6 g/kg）实时计算今日建议摄入克数，结果统一保留一位小数；每项结果下方同时换算为常见食物份数并随克数实时更新：蛋白质按 1 个鸡蛋约 6 g、碳水按 1 碗米饭（约 150 g 熟米饭）约 39 g、脂肪按 1 汤匙食用油约 10 g 折算，份数保留一位小数，不足 0.1 份时显示“不足 0.1”，并在卡片内标注换算基准；三个目标输入会各自自动保存上次合法值，重新打开后仍保留，非法中间输入不覆盖，清空某项后恢复默认值；今日未记录体重时提示先到主页记录，保存后自动带入并计算，不修改打卡记录。
 - **体重趋势**：计算栏目提供体重折线图，可切换近 7 天 / 近 30 天 / 近 90 天 / 全部时间范围，统计行自左向右依次展示最新体重、平均值、最低与最高值；当前选中的时间范围以绿色短刻度线标识，仅读取已记录的体重数据，不修改打卡记录，无记录时显示空状态提示。体重趋势、每日营养素与 BMI 计算三个功能的标题均居中显示。
-- **本地持久化**：打卡记录、计算页身高、每日营养素三个目标值、主页与饮食日期范围、16+8 饮食记录、自定义食物库通过 AsyncStorage 保存在设备本机，重启或刷新后仍在。
+- **我的栏目**：底部第五栏，自上而下依次为应用资料卡（图标、名称与“本地健康打卡 · 无需账号”）、数据概览（打卡天数、体重记录、饮食餐次、自定义食物数量与记录日期范围）、数据备份、数据管理与关于（应用名称、版本号与“仅保存在本机”）。
+- **数据备份（导出 / 导入）**：点击“导出数据”把全部打卡记录、饮食记录、自定义食物与设置生成 JSON 备份文件（`lifeforce-potion-backup-YYYY-MM-DD.json`）：浏览器端直接下载，Android / iOS 端写入缓存目录后调起系统分享面板。点击“导入数据”选择备份文件，先校验 JSON 格式、备份标识、版本号与 2 MB 大小上限；非法文件会给出明确错误提示且不改动现有数据。合法文件先弹出底部确认面板，展示来源文件、导出时间与备份内容摘要（打卡 / 体重 / 餐次 / 食物数量）；确认后整体覆盖本机全部数据，并立即刷新主页、饮食、食物、计算页（身高与营养素目标重新读取）与本地存储；取消不修改。导入会覆盖本机现有数据，建议先导出备份。
+- **清空本机数据**：在“我的”页点击“清空本机数据”后弹出警示确认面板，确认后删除本机全部打卡记录、饮食记录、自定义食物与设置，并把界面恢复为初始空数据（含计算页身高与营养素目标），操作无法撤销；取消不修改。
+- **本地持久化**：打卡记录、计算页身高、每日营养素三个目标值、主页与饮食日期范围、16+8 饮食记录、自定义食物库通过 AsyncStorage 保存在设备本机，重启或刷新后仍在；也可在“我的”栏目把全部数据导出为 JSON 备份，或从备份文件整体导入恢复。
 - **当天标记**：当天日期以绿色显示，日期左侧带绿色短刻度线。
 - **应用图标**：像素风生命力药水——透明玻璃瓶盛着发光的翠绿药水，瓶口软木塞长出嫩芽，周围点缀三颗星点，背景由中央翠绿光晕渐变至近黑；Android 自适应图标使用同款前景与单色剪影图层。
 
@@ -58,6 +61,14 @@
 | --- | --- |
 | ![食物栏目（深色）](docs/screenshots/19-food-dark.png) | ![食物栏目（浅色）](docs/screenshots/20-food-light.png) |
 
+| 我的栏目（深色） | 导入确认面板（深色） | 清空确认面板（深色） |
+| --- | --- | --- |
+| ![我的栏目（深色）](docs/screenshots/21-mine-dark.png) | ![导入确认面板（深色）](docs/screenshots/22-mine-import-confirm.png) | ![清空确认面板（深色）](docs/screenshots/23-mine-clear-confirm.png) |
+
+| 我的栏目（浅色） |
+| --- |
+| ![我的栏目（浅色）](docs/screenshots/24-mine-light.png) |
+
 | 打卡示例（浅色） | 体重输入弹窗（浅色） | 每日营养素（浅色） |
 | --- | --- | --- |
 | ![打卡示例（浅色）](docs/screenshots/06-light-home.png) | ![体重输入弹窗（浅色）](docs/screenshots/07-light-weight-modal.png) | ![每日营养素（浅色）](docs/screenshots/08-light-calc.png) |
@@ -81,31 +92,31 @@ npm run web
 ```bash
 npm run typecheck   # TypeScript 类型检查
 npm run lint        # ESLint 检查
-npm test            # 单元测试（日期范围、打卡切换、体重校验、BMI 与全量最新体重、每日营养素与食物换算、体重趋势、16+8 饮食与按范围概览、自定义食物库、深浅主题等）
-npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、计算栏目与饮食栏目顶部按钮切换、时间轴按住放大与拖动、焦点归还、饮食栏与主页同步、食物库添加/编辑/删除/持久化及减弱动效
+npm test            # 单元测试（日期范围、打卡切换、体重校验、BMI 与全量最新体重、每日营养素与食物换算、体重趋势、16+8 饮食与按范围概览、自定义食物库、深浅主题、我的数据概览、备份格式校验与导入清洗、应用名称与版本一致性等）
+npm run screenshot  # 需先运行 npx expo export --platform web --output-dir dist/web；同时检查动效交互、五个底部栏目、计算栏目与饮食栏目顶部按钮切换、时间轴按住放大与拖动、焦点归还、饮食栏与主页同步、食物库添加/编辑/删除/持久化、我的栏目导出下载 / 导入校验与确认覆盖 / 清空确认与计算页重载 / 深浅主题 / 空数据导出及减弱动效
 ```
 
 重新构建 Web 预览包：`npx expo export --platform web --output-dir dist/web`。
 
 ## 产物
 
-- `release/qoder-0.27.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
-- `release/qoder-0.27.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
+- `release/qoder-0.28.0-android.apk`：Android 安装包（release 构建，使用调试签名，可直接安装体验，不用于上架）。
+- `release/qoder-0.28.0-web-preview.zip`：Web 预览包（解压后需通过 HTTP 服务打开 `index.html`，例如 `npx serve`）。
 
-Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.27.0`）会自动把 APK 附加到对应 GitHub Release。
+Android 安装包通过 GitHub Actions 工作流 `.github/workflows/android-apk.yml` 构建：推送 `v*` 标签或在 Actions 页面手动触发 `Build Android APK`，完成后从该次运行的 `qoder-android-apk` 制品下载；手动触发时填写 `release_tag`（如 `v0.28.0`）会自动把 APK 附加到对应 GitHub Release。
 
 ## 技术栈
 
-Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · react-native-svg · expo-splash-screen · expo-system-ui · Vitest · Playwright（Edge）
+Expo SDK 58 · React Native 0.88 · TypeScript · @react-native-async-storage/async-storage · react-native-safe-area-context · react-native-svg · expo-splash-screen · expo-system-ui · expo-document-picker · expo-file-system · expo-sharing · Vitest · Playwright（Edge）
 
 ## 目录结构
 
 ```text
-App.tsx                              应用入口：加载记录、日期范围、饮食数据与自定义食物库，维护“今天”滚动更新，组合主页、饮食、食物、计算栏目与弹窗，并处理饮食向主页三餐的单向同步
+App.tsx                              应用入口：加载记录、日期范围、饮食数据与自定义食物库，维护“今天”滚动更新，组合主页、饮食、食物、计算、我的栏目与弹窗，处理饮食向主页三餐的单向同步以及整体导入 / 清空后的状态刷新
 index.ts                             Expo 根组件注册
-app.json                             应用元信息与版本号（name 生命力药水，version 0.27.0），系统外观设为自动，expo-splash-screen 插件将启动背景设为纯白 #ffffff
+app.json                             应用元信息与版本号（name 生命力药水，version 0.28.0），系统外观设为自动，expo-splash-screen 插件将启动背景设为纯白 #ffffff，expo-sharing 插件用于原生端分享备份文件
 assets/                              像素风生命力药水图标：应用图标、Android 自适应前景 / 单色图标与 favicon
-src/config.ts                        主页默认最近显示天数配置（RECENT_DAYS，默认 30）
+src/config.ts                        应用名称、版本号与主页默认最近显示天数配置（APP_NAME、APP_VERSION、RECENT_DAYS）
 src/records.ts                       领域纯函数：打卡切换、体重校验与格式化
 src/dateRange.ts                     主页与饮食共享的日期范围领域纯函数：快捷范围、最近天数、自定义起止日期校验、持久化格式与日期键生成
 src/diet.ts                          16+8 饮食领域纯函数：窗口步进与跨午夜、餐次状态判定、按日期范围的饮食概览、存储解析与主页三餐单向同步
@@ -113,7 +124,10 @@ src/bmi.ts                           BMI 领域纯函数：身高解析、BMI �
 src/macros.ts                        营养素领域纯函数：每公斤目标校验、每日蛋白质/碳水/脂肪计算与常见食物份数换算
 src/foods.ts                         自定义食物库领域纯函数：每 100 g 营养素输入校验与格式化、增删改、id 生成与存储解析
 src/trend.ts                         体重趋势领域纯函数：时间范围筛选、统计摘要与折线图坐标计算
-src/storage.ts                       本地存储（AsyncStorage JSON）：打卡记录、饮食窗口与餐次时间、自定义食物库、计算页身高、营养素目标、主页与饮食日期范围，后续可替换为云端实现
+src/stats.ts                         数据统计模块：根据打卡记录、饮食记录与自定义食物库计算“我的”页数据概览
+src/backup.ts                        备份领域模块：备份文件格式、严格校验与解析清洗、摘要与备份文件名生成
+src/backupIO.ts                      备份文件读写模块：Web 端下载与文件选择、原生端缓存文件写入与系统分享、统一错误处理
+src/storage.ts                       本地存储（AsyncStorage JSON）：打卡记录、饮食窗口与餐次时间、自定义食物库、计算页身高、营养素目标、主页与饮食日期范围，支持整体覆盖写入与清空
 src/theme.ts                         深浅主题颜色令牌、透明度辅助与模式解析
 src/useTheme.ts                      跟随系统外观的主题 Hook
 src/motion.ts                        动效基础模块：时长与缓动、减弱动效检测、按压缩放与输入聚焦边框
@@ -128,10 +142,15 @@ src/components/FoodScreen.tsx        食物栏目页面：自定义食物添加/
 src/components/BmiCalculator.tsx     BMI 计算组件
 src/components/MacroCalculator.tsx   每日营养素计算组件：按今日体重实时计算克数并展示鸡蛋/米饭/食用油份数换算，不显示今日体重卡片
 src/components/WeightTrend.tsx       体重趋势折线图组件：统计行展示最新体重、平均值、最低与最高值
-src/components/CalcScreen.tsx        计算栏目页面：顶部按钮切换体重趋势、每日营养素与 BMI 计算，仅显示当前功能并统一滚动（顶部按钮栏复用 FeatureTabBar）
-src/components/BottomTabs.tsx        底部“主页 / 饮食 / 食物 / 计算”栏目组件
-src/components/TabIcon.tsx           底部栏目线稿图标：打卡本、碗筷、苹果与身体秤
+src/components/CalcScreen.tsx        计算栏目页面：顶部按钮切换体重趋势、每日营养素与 BMI 计算，仅显示当前功能并统一滚动（顶部按钮栏复用 FeatureTabBar），整体导入 / 清空后通过 key 重新载入身高与营养素目标
+src/components/ConfirmModal.tsx      底部弹出确认面板：展示标题、说明与可选详情行，危险操作使用警示色
+src/components/MineScreen.tsx        我的栏目页面：数据概览、数据备份（导出 / 导入）、清空本机数据与关于
+src/components/BottomTabs.tsx        底部“主页 / 饮食 / 食物 / 计算 / 我的”栏目组件
+src/components/TabIcon.tsx           底部栏目线稿图标：打卡本、碗筷、苹果、身体秤与人像
+src/config.test.ts                   应用名称与版本号一致性单元测试
 src/records.test.ts                  打卡与体重单元测试
+src/stats.test.ts                    我的数据概览统计单元测试
+src/backup.test.ts                   备份生成、校验解析与摘要单元测试
 src/dateRange.test.ts                日期范围单元测试
 src/diet.test.ts                     16+8 饮食领域单元测试
 src/bmi.test.ts                      BMI 单元测试
@@ -150,3 +169,5 @@ docs/screenshots/                    README 截图
 ## 数据说明
 
 记录以 `{ "YYYY-MM-DD": { weight, breakfast, lunch, dinner, cardio, strength } }` 的 JSON 形式保存在 AsyncStorage 的 `qoder:records:v1` 键下。表格展示范围由用户选择的日期范围决定，更早的记录不会删除；日期作为主键，后续接入云端时可直接在此基础上做同步。主页日期范围保存在 `qoder:home-range:v1` 键下，饮食概览日期范围独立保存在 `qoder:diet-range:v1` 键下，取值均为 `{ "mode": "recent", "days": 30 }`、`{ "mode": "all" }` 或 `{ "mode": "custom", "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD" }`，读取时会按当天日期校验，主页非法值回退为默认近 30 天，饮食非法值回退为默认近 7 天。计算页上次输入的合法身高保存在 `qoder:bmi-height:v1` 键下，输入清空时会删除该键。每日营养素三个目标的上次合法输入以 `{ "protein": "0.8", "carbs": "1.2", "fat": "0.5" }` 的形式保存在 `qoder:macro-rates:v1` 键下，单个字段清空时只移除该字段，重新打开后该字段恢复默认值。饮食记录保存在 `qoder:diet:v1` 键下，格式为 `{ "defaultWindowStart": "10:00", "days": { "YYYY-MM-DD": { "windowStart": "10:00", "meals": { "breakfast": "09:40", "lunch": "12:25", "dinner": "17:35" } } } }`；窗口时间只接受 30 分钟刻度，餐次时间只接受 24 小时制 HH:MM，读取时忽略非法日期、未知餐次与非法时间，非法默认窗口回退为 10:00。自定义食物库保存在 `qoder:foods:v1` 键下，格式为 `[{ "id": "food-...", "name": "鸡胸肉", "protein": 23.1, "carbs": 0, "fat": 1.2 }]`（按最新添加排在最前，营养素为每 100 g 的克数）；读取时会跳过名称为空或超长、id 重复、营养素超出 0–100 或小数超过两位、合计为 0 或超过 100 g 的条目。
+
+“我的”栏目导出的备份文件为 UTF-8 JSON：`{ "format": "lifeforce-potion-backup", "version": 1, "exportedAt": "2027-01-02T08:00:00.000Z", "appVersion": "0.28.0", "data": { "records": {...}, "diet": {...}, "foods": [...], "settings": { "bmiHeight": "", "macroRates": {...}, "homeRange": {...}, "dietRange": {...} } } }`。导入时会去除 UTF-8 BOM 并逐项校验清洗：格式标识或版本号不符、顶层数据全缺失、记录 / 饮食 / 食物 / 设置结构非法或文件超过 2 MB 时拒绝导入；缺失的顶层分区按空数据与默认设置处理。导入确认后覆盖全部上述存储键；清空本机数据会删除全部 7 个存储键并重置界面状态，随后界面保存空数据时只重新写入空的打卡、饮食与食物记录，身高、营养素目标与日期范围键保持删除状态。

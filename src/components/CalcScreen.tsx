@@ -35,9 +35,16 @@ type CalcScreenProps = {
   latestWeight?: LatestWeight;
   today: string;
   todayWeight?: number;
+  dataVersion?: number;
 };
 
-export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcScreenProps) {
+export function CalcScreen({
+  records,
+  latestWeight,
+  today,
+  todayWeight,
+  dataVersion = 0,
+}: CalcScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [activeFeature, setActiveFeature] = useState<CalcFeature>('trend');
@@ -139,10 +146,18 @@ export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcSc
             <WeightTrend records={records} today={today} />
           </View>
           <View style={activeFeature !== 'macro' && styles.hidden}>
-            <MacroCalculator todayWeight={todayWeight} onInputFocus={handleInputFocus} />
+            <MacroCalculator
+              key={`macro-${dataVersion}`}
+              todayWeight={todayWeight}
+              onInputFocus={handleInputFocus}
+            />
           </View>
           <View style={activeFeature !== 'bmi' && styles.hidden}>
-            <BmiCalculator latestWeight={latestWeight} onInputFocus={handleInputFocus} />
+            <BmiCalculator
+              key={`bmi-${dataVersion}`}
+              latestWeight={latestWeight}
+              onInputFocus={handleInputFocus}
+            />
           </View>
         </View>
       </ScrollView>

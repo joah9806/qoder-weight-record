@@ -51,6 +51,38 @@ export function formatShortDate(dateKey: string): string {
   return dateKey.slice(5);
 }
 
+// 校验并清洗来自存储或备份的记录：只保留合法日期的有效体重（一位小数）与已勾选项目，忽略非法条目
+export function parseRecordsMap(value: unknown): RecordsMap {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const records: RecordsMap = {};
+  for (const [dateKey, raw] of Object.entries(value)) {
+    if (!isValidDateKeyText(dateKey)) continue;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    const record: DailyRecord = {};
+    const weight = item.weight;
+    if (typeof weight === 'number' && Number.isFinite(weight) && weight >= 0.1 && weight <= 999.9) {
+      record.weight = Math.round(weight * 10) / 10;
+    }
+    for (const field of CHECK_FIELDS) {
+      if (item[field] === true) record[field] = true;
+    }
+    if (Object.keys(record).length > 0) records[dateKey] = record;
+  }
+  return records;
+}
+
+function isValidDateKeyText(dateKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 export function toggleCheck(records: RecordsMap, dateKey: string, field: CheckField): RecordsMap {
   const current = records[dateKey] ?? {};
   return { ...records, [dateKey]: { ...current, [field]: !current[field] } };

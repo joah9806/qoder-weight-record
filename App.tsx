@@ -1,9 +1,10 @@
-// 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目与弹窗，并处理饮食餐次向主页三餐的单向同步。
+// 应用入口模块：加载本地记录、主页与饮食日期范围、饮食记录及自定义食物库，维护“今天”滚动更新，组合主页打卡表格、饮食 16+8 栏目、食物栏目、计算栏目、“我的”栏目与弹窗，并处理饮食餐次向主页三餐的单向同步以及整体导入 / 清空后的状态刷新。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { findLatestWeight } from './src/bmi';
+import type { BackupData } from './src/backup';
 import { BottomTabs, type TabKey } from './src/components/BottomTabs';
 import { CalcScreen } from './src/components/CalcScreen';
 import { DateRangeBar } from './src/components/DateRangeBar';
@@ -11,6 +12,7 @@ import { DateRangeModal } from './src/components/DateRangeModal';
 import { DietScreen } from './src/components/DietScreen';
 import { DietTimeModal } from './src/components/DietTimeModal';
 import { FoodScreen } from './src/components/FoodScreen';
+import { MineScreen } from './src/components/MineScreen';
 import { RecordTable } from './src/components/RecordTable';
 import { WeightModal } from './src/components/WeightModal';
 import {
@@ -47,11 +49,13 @@ import {
   toggleCheck,
 } from './src/records';
 import {
+  clearAllData,
   loadDietData,
   loadDietRange,
   loadFoods,
   loadHomeRange,
   loadRecords,
+  saveAllData,
   saveDietData,
   saveDietRange,
   saveFoods,
@@ -77,6 +81,7 @@ export default function App() {
   const [dietModal, setDietModal] = useState<{ dateKey: string; meal: DietMeal } | null>(null);
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
   const loadedRef = useRef(false);
   const dietLoadedRef = useRef(false);
   const foodsLoadedRef = useRef(false);
@@ -292,6 +297,48 @@ export default function App() {
     setFoods((prev) => removeFood(prev, id));
   }, []);
 
+  // 导入覆盖本机全部数据后同步内存状态、关闭已打开的编辑弹窗，并让计算页重新读取身高与营养目标
+  const handleImportData = useCallback(async (data: BackupData) => {
+    const saved = await saveAllData(data);
+    if (!saved) throw new Error('保存导入数据失败');
+    loadedRef.current = true;
+    dietLoadedRef.current = true;
+    foodsLoadedRef.current = true;
+    rangeTouchedRef.current = true;
+    dietRangeTouchedRef.current = true;
+    setRecords(data.records);
+    setDietData(data.diet);
+    setFoods(data.foods);
+    setRange(data.settings.homeRange);
+    setDietRange(data.settings.dietRange);
+    setEditingDate(null);
+    setRangeModalVisible(false);
+    setDietRangeModalVisible(false);
+    setDietModal(null);
+    setDataVersion((prev) => prev + 1);
+  }, []);
+
+  // 清空本机全部数据后把界面状态恢复为初始空数据，并让计算页重新读取身高与营养目标
+  const handleClearData = useCallback(async () => {
+    const cleared = await clearAllData();
+    if (!cleared) throw new Error('清空本机数据失败');
+    loadedRef.current = true;
+    dietLoadedRef.current = true;
+    foodsLoadedRef.current = true;
+    rangeTouchedRef.current = true;
+    dietRangeTouchedRef.current = true;
+    setRecords({});
+    setDietData(EMPTY_DIET_DATA);
+    setFoods([]);
+    setRange(DEFAULT_HOME_RANGE);
+    setDietRange(DEFAULT_DIET_RANGE);
+    setEditingDate(null);
+    setRangeModalVisible(false);
+    setDietRangeModalVisible(false);
+    setDietModal(null);
+    setDataVersion((prev) => prev + 1);
+  }, []);
+
   return (
     <SafeAreaProvider>
       <SafeAreaView testID="app-root" style={styles.safeArea} edges={['top']}>
@@ -347,6 +394,17 @@ export default function App() {
               latestWeight={latestWeight}
               today={today}
               todayWeight={records[today]?.weight}
+              dataVersion={dataVersion}
+            />
+          </View>
+          <View style={[styles.page, activeTab !== 'mine' && styles.hidden]}>
+            <MineScreen
+              records={records}
+              dietData={dietData}
+              foods={foods}
+              today={today}
+              onImport={handleImportData}
+              onClear={handleClearData}
             />
           </View>
           {keyboardVisible ? null : <BottomTabs activeTab={activeTab} onChange={setActiveTab} />}
