@@ -149,6 +149,16 @@ try {
     );
   };
   const selectCalcFeature = (key) => selectCalcFeatureOn(page, key);
+  const selectDietFeatureOn = async (targetPage, key) => {
+    const testId = `diet-feature-${key}`;
+    await targetPage.getByTestId(testId).click();
+    await targetPage.waitForFunction(
+      (id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
+      testId,
+      { timeout: 3000 },
+    );
+  };
+  const selectDietFeature = (key) => selectDietFeatureOn(page, key);
 
   // 1. 首屏加载：主页为整页表格，无标题与页脚，底部有主页/饮食/食物/计算四栏；今天排在最上面，且不显示一个月前的日期
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -1314,6 +1324,53 @@ try {
   await page.waitForTimeout(300);
   assert((await dietTab.getAttribute('aria-selected')) === 'true', '点击后应选中饮食栏目');
   assert((await homeTab.getAttribute('aria-selected')) === 'false', '主页栏目应取消选中');
+
+  // 饮食栏目顶部功能按钮：进食窗口（含三餐记录）/ 饮食概览，默认显示进食窗口，仅当前功能可见
+  const dietFeatureBar = page.getByTestId('diet-feature-bar');
+  await dietFeatureBar.waitFor({ state: 'visible' });
+  const dietWindowCard = page.getByTestId('diet-window-card');
+  const dietMealsCard = page.getByTestId('diet-meals-card');
+  const dietOverviewCard = page.getByTestId('diet-overview-card');
+  const dietFeatureItems = [
+    { key: 'window', label: '进食窗口' },
+    { key: 'overview', label: '饮食概览' },
+  ];
+  const dietFeatureBarBox = await dietFeatureBar.boundingBox();
+  const dietDateLabelBox = await page.getByTestId('diet-date-label').boundingBox();
+  const dietWindowCardBox = await dietWindowCard.boundingBox();
+  assert(
+    dietFeatureBarBox !== null &&
+      dietDateLabelBox !== null &&
+      dietWindowCardBox !== null &&
+      dietFeatureBarBox.y < dietDateLabelBox.y &&
+      dietFeatureBarBox.y < dietWindowCardBox.y,
+    '饮食功能切换按钮应位于饮食页最顶部、日期标题与当前功能卡片上方',
+  );
+  let previousDietFeatureRight = -Infinity;
+  for (const item of dietFeatureItems) {
+    const button = page.getByTestId(`diet-feature-${item.key}`);
+    assert(await button.isVisible(), `饮食页顶部应显示“${item.label}”切换按钮`);
+    assert(((await button.textContent()) ?? '').includes(item.label), `饮食切换按钮应显示“${item.label}”`);
+    const buttonBox = await button.boundingBox();
+    assert(
+      buttonBox !== null &&
+        dietFeatureBarBox !== null &&
+        Math.abs(buttonBox.y - dietFeatureBarBox.y) < 1 &&
+        buttonBox.x >= previousDietFeatureRight,
+      '进食窗口与饮食概览按钮应在同一行从左到右排列',
+    );
+    previousDietFeatureRight = (buttonBox?.x ?? 0) + (buttonBox?.width ?? 0);
+    assert(
+      (await button.getAttribute('aria-selected')) === (item.key === 'window' ? 'true' : 'false'),
+      `饮食页默认应仅选中进食窗口，“${item.label}”未选中`,
+    );
+  }
+  assert(
+    (await dietWindowCard.isVisible()) &&
+      (await dietMealsCard.isVisible()) &&
+      !(await dietOverviewCard.isVisible()),
+    '饮食页默认应显示进食窗口与三餐记录，饮食概览应隐藏',
+  );
   const todayDietDateText = (await page.getByTestId('diet-date-label').textContent()) ?? '';
   assert(
     todayDietDateText.includes(`${Number(today.slice(5, 7))}月${Number(today.slice(8, 10))}日`),
@@ -1404,6 +1461,31 @@ try {
     '深色模式窗口内状态应使用强调绿色',
   );
 
+  // 切换到顶部“饮食概览”：仅显示饮食概览卡片，进食窗口与三餐记录隐藏，所选日期标题仍可见
+  await selectDietFeature('overview');
+  await dietOverviewCard.waitFor({ state: 'visible' });
+  assert(
+    (await page.getByTestId('diet-feature-overview').getAttribute('aria-selected')) === 'true' &&
+      (await page.getByTestId('diet-feature-window').getAttribute('aria-selected')) === 'false',
+    '点击后应选中饮食概览按钮并取消进食窗口选中',
+  );
+  assert(
+    !(await dietWindowCard.isVisible()) && !(await dietMealsCard.isVisible()),
+    '选中饮食概览后不应显示进食窗口与三餐记录',
+  );
+  assert(
+    (await page.getByTestId('diet-date-label').isVisible()) &&
+      (await page.getByTestId('diet-date-today').isVisible()),
+    '切换到饮食概览后所选日期标题与“今天”标签仍应可见',
+  );
+  const dietOverviewCardBox = await dietOverviewCard.boundingBox();
+  assert(
+    dietFeatureBarBox !== null &&
+      dietOverviewCardBox !== null &&
+      dietFeatureBarBox.y < dietOverviewCardBox.y,
+    '选中饮食概览后功能按钮仍应位于卡片上方',
+  );
+
   // 饮食概览默认近 7 天：标题、汇总、从旧到新、日期文案（跨月显示月/日）与点击跳转
   const dietRangeTrigger = page.getByTestId('diet-range-trigger');
   const dietRangeValue = page.getByTestId('diet-range-value');
@@ -1414,7 +1496,7 @@ try {
   assert(await dietRangeTrigger.isVisible(), '饮食页底部应显示日期范围入口');
   assert((await dietRangeValue.textContent()) === '近7天', '饮食概览默认日期范围应为近7天');
   assert(
-    (await page.getByText('饮食概览', { exact: true }).count()) === 1,
+    (await dietOverviewCard.getByText('饮食概览', { exact: true }).count()) === 1,
     '饮食概览卡片应显示标题“饮食概览”',
   );
   assert(
@@ -1481,7 +1563,7 @@ try {
     '未记录日应显示空心圆',
   );
 
-  // 日期切换：通过饮食概览日期格切换历史日期与今天，并保留历史日期自定义窗口
+  // 日期切换：通过饮食概览日期格切换历史日期与今天，切回进食窗口后窗口与三餐同步更新
   await page.getByTestId(`diet-overview-day-${yesterday}`).click();
   assert((await page.getByTestId('diet-date-today').count()) === 0, '切换到历史日期后不应显示“今天”标签');
   assert(
@@ -1489,12 +1571,17 @@ try {
       'true',
     '点击昨日概览格后应选中昨天',
   );
+  await selectDietFeature('window');
+  assert(
+    (await dietWindowCard.isVisible()) && !(await dietOverviewCard.isVisible()),
+    '切回进食窗口后应显示进食窗口与三餐记录并隐藏饮食概览',
+  );
   await waitForDietText('diet-meal-summary', '3 / 3 在窗口内');
+  await selectDietFeature('overview');
   await page.getByTestId(`diet-overview-day-${today}`).click();
   await waitForDietText('diet-date-label', todayDietDateText);
   assert(await page.getByTestId('diet-date-today').isVisible(), '回到今天应显示“今天”标签');
   await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).click();
-  await waitForDietText('diet-window-start', '11:00');
   assert(
     (await page.getByTestId(`diet-overview-day-${twoDaysAgo}`).getAttribute('aria-selected')) ===
       'true',
@@ -1504,16 +1591,20 @@ try {
     (await page.getByTestId(`diet-overview-day-${today}`).getAttribute('aria-selected')) === 'false',
     '选中历史日期后今天不应保持选中',
   );
+  await selectDietFeature('window');
+  await waitForDietText('diet-window-start', '11:00');
   assert(
     (await page.getByTestId('diet-window-end').textContent()) === '19:00',
     '历史日期自定义窗口 11:00 应在 19:00 结束',
   );
+  await selectDietFeature('overview');
   await page.getByTestId(`diet-overview-day-${today}`).click();
-  await waitForDietText('diet-window-start', '10:00');
   assert(
     (await page.getByTestId(`diet-overview-day-${today}`).getAttribute('aria-selected')) === 'true',
     '回到今天后概览应重新选中今天',
   );
+  await selectDietFeature('window');
+  await waitForDietText('diet-window-start', '10:00');
 
   // 时间记录弹层：预填已有时间、±15 分钟、窗口内外实时切换、设为现在、取消不保存、清除不回退主页打卡
   await page.getByTestId('diet-meal-breakfast').click();
@@ -1658,13 +1749,19 @@ try {
     { key: 'qoder:diet:v1', dateKey: today },
     { timeout: 3000 },
   );
+  await selectDietFeature('overview');
   await page.getByTestId(`diet-overview-day-${yesterday}`).click();
+  await selectDietFeature('window');
   await waitForDietText('diet-window-start', '10:00');
   assert((await page.getByTestId('diet-window-end').textContent()) === '18:00', '历史日期应保留当天的 10:00–18:00 窗口');
+  await selectDietFeature('overview');
   await page.getByTestId(`diet-overview-day-${fourDaysAgo}`).click();
+  await selectDietFeature('window');
   await waitForDietText('diet-window-start', '12:00');
   assert((await page.getByTestId('diet-meal-summary').textContent()) === '尚未记录', '无记录日期应显示“尚未记录”');
+  await selectDietFeature('overview');
   await page.getByTestId(`diet-overview-day-${today}`).click();
+  await selectDietFeature('window');
   await waitForDietText('diet-window-start', '12:00');
   await dragDietWindow(page, 16);
   await waitForDietText('diet-window-start', '20:00');
@@ -1724,6 +1821,7 @@ try {
   await seedDiet(darkDietData);
   await reloadToTodayHome();
   await openDietTab();
+  await selectDietFeature('overview');
   await page.waitForTimeout(300);
   assert((await dietRangeValue.textContent()) === '近7天', '刷新后饮食概览默认日期范围应为近7天');
   const dietRangeBox = await dietRangeTrigger.boundingBox();
@@ -1886,6 +1984,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   await openDietTab();
+  await selectDietFeature('overview');
   await waitForDietRangeValue(expectedDietCustomSummary);
   assert(
     (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 3,
@@ -1946,6 +2045,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await cell(today, 'weight').waitFor({ state: 'visible', timeout: 15000 });
   await openDietTab();
+  await selectDietFeature('overview');
   await waitForDietRangeValue('近7天');
   assert(
     (await page.locator('[data-testid^="diet-overview-day-"]').count()) === 7,
@@ -1955,7 +2055,12 @@ try {
   await cell(today, 'weight').waitFor({ state: 'visible' });
   assert((await rangeValue.textContent()) === '近30天', '饮食日期范围操作后主页日期范围应保持独立');
   await openDietTab();
-  console.log('✓ 饮食概览日期范围：底部入口与主页一致，支持近7/30/10天、自定义、全部、非法校验、换行展示与独立持久化');
+  assert(
+    (await page.getByTestId('diet-feature-overview').getAttribute('aria-selected')) === 'true' &&
+      (await dietOverviewCard.isVisible()),
+    '切换栏目返回饮食页后应保留选中的饮食概览',
+  );
+  console.log('✓ 饮食栏目顶部按钮切换进食窗口 / 饮食概览，概览日期范围：底部入口与主页一致，支持近7/30/10天、自定义、全部、非法校验、换行展示与独立持久化');
 
   // 饮食深浅模式截图
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -1963,6 +2068,22 @@ try {
   await reloadToTodayHome();
   await openDietTab();
   await page.waitForTimeout(350);
+  assert(
+    (await page.getByTestId('diet-feature-window').getAttribute('aria-selected')) === 'true' &&
+      (await dietWindowCard.isVisible()) &&
+      !(await dietOverviewCard.isVisible()),
+    '刷新后饮食页应默认选中并显示进食窗口',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-window').getByText('进食窗口', { exact: true }), 'color')) ===
+      'rgb(88, 214, 141)',
+    '深色模式选中的“进食窗口”按钮文字应为强调绿色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-overview').getByText('饮食概览', { exact: true }), 'color')) ===
+      'rgb(207, 218, 210)',
+    '深色模式未选中的“饮食概览”按钮文字应为次要文字色',
+  );
   assert(
     (await styleOf(page.getByTestId('diet-window-card'), 'background-color')) === 'rgb(20, 28, 23)',
     '深色模式饮食卡片应使用深色表面色',
@@ -1996,19 +2117,49 @@ try {
     (await page.getByTestId('diet-meal-summary').textContent()) === '3 / 3 在窗口内',
     '浅色示例数据三餐应均在窗口内',
   );
-  assert((await page.getByTestId('diet-overview-summary').textContent()) === '达标 5 天', '浅色示例数据应达标 5 天');
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-window').getByText('进食窗口', { exact: true }), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式选中的“进食窗口”按钮文字应为深绿色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-overview').getByText('饮食概览', { exact: true }), 'color')) ===
+      'rgb(44, 56, 50)',
+    '浅色模式未选中的“饮食概览”按钮文字应为深色次要文字',
+  );
   assert(
     (await styleOf(page.getByTestId('diet-meal-status-lunch').getByText('窗口内'), 'color')) ===
       'rgb(21, 128, 61)',
     '浅色模式窗口内状态应为深绿色',
   );
   await page.screenshot({ path: path.join(outDir, '16-diet-light.png') });
+  await selectDietFeature('overview');
+  await page.getByTestId('diet-overview-card').waitFor({ state: 'visible' });
+  await page.waitForTimeout(240);
+  assert(
+    (await styleOf(page.getByTestId('diet-overview-card'), 'background-color')) === 'rgb(255, 255, 255)',
+    '浅色模式饮食概览卡片应为白色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-overview').getByText('饮食概览', { exact: true }), 'color')) ===
+      'rgb(21, 128, 61)',
+    '浅色模式选中的“饮食概览”按钮文字应为深绿色',
+  );
+  assert(
+    (await styleOf(page.getByTestId('diet-feature-window').getByText('进食窗口', { exact: true }), 'color')) ===
+      'rgb(44, 56, 50)',
+    '浅色模式未选中的“进食窗口”按钮文字应为深色次要文字',
+  );
+  assert(
+    (await page.getByTestId('diet-overview-summary').textContent()) === '达标 5 天',
+    '浅色示例数据应达标 5 天',
+  );
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.waitForTimeout(200);
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('trend-card').waitFor({ state: 'visible' });
   console.log(
-    '✓ 饮食栏目：16+8 窗口按住放大与拖动调整、跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
+    '✓ 饮食栏目：顶部按钮切换进食窗口 / 饮食概览、16+8 窗口按住放大与拖动调整、跨午夜、三餐状态、时间弹层、按范围汇总的饮食概览、主页单向同步、持久化与深浅模式截图正常',
   );
 
   // 9.8 食物栏目：自定义食物表单校验、添加、编辑、删除、按最新添加排序与本地持久化

@@ -1,10 +1,8 @@
 // 计算栏目页面：顶部按钮切换体重趋势、每日营养素与 BMI 计算三个功能，仅显示当前功能并在键盘弹出时将聚焦输入框滚入可见区域；不读写存储，也不修改打卡记录。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -16,11 +14,11 @@ import {
   type ViewInstance,
 } from 'react-native';
 import type { LatestWeight } from '../bmi';
-import { EASE_OUT, MOTION, useAnimatedValue, usePressScaleValue, useReduceMotion } from '../motion';
 import type { RecordsMap } from '../records';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 import { BmiCalculator } from './BmiCalculator';
+import { FeatureTabBar } from './FeatureTabBar';
 import { MacroCalculator } from './MacroCalculator';
 import { WeightTrend } from './WeightTrend';
 
@@ -39,79 +37,9 @@ type CalcScreenProps = {
   todayWeight?: number;
 };
 
-type CalcStyles = ReturnType<typeof createStyles>;
-
-type CalcFeatureTabProps = {
-  feature: { key: CalcFeature; label: string };
-  selected: boolean;
-  reduceMotion: boolean;
-  colors: ThemeColors;
-  styles: CalcStyles;
-  onPress: () => void;
-};
-
-function CalcFeatureTab({
-  feature,
-  selected,
-  reduceMotion,
-  colors,
-  styles,
-  onPress,
-}: CalcFeatureTabProps) {
-  const selection = useAnimatedValue(selected ? 1 : 0);
-  const { scale, onPressIn, onPressOut } = usePressScaleValue(0.97, reduceMotion);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      selection.stopAnimation();
-      selection.setValue(selected ? 1 : 0);
-      return;
-    }
-    Animated.timing(selection, {
-      toValue: selected ? 1 : 0,
-      duration: MOTION.state,
-      easing: EASE_OUT,
-      useNativeDriver: false,
-    }).start();
-  }, [reduceMotion, selected, selection]);
-
-  useEffect(() => () => selection.stopAnimation(), [selection]);
-
-  const backgroundColor = selection.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.inputBackground, colors.headerSurface],
-  });
-  const color = selection.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.textSecondary, colors.accent],
-  });
-
-  return (
-    <Pressable
-      testID={`calc-feature-${feature.key}`}
-      accessibilityRole="tab"
-      accessibilityState={{ selected }}
-      aria-selected={selected}
-      accessibilityLabel={feature.label}
-      onPress={onPress}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={styles.featureTab}
-    >
-      <Animated.View style={[styles.featurePill, { transform: [{ scale }] }]}>
-        <Animated.View style={[styles.featurePillFill, { backgroundColor }]}>
-          <Animated.Text style={[styles.featureText, { color }]}>{feature.label}</Animated.Text>
-          <Animated.View style={[styles.featureMark, { opacity: selection }]} />
-        </Animated.View>
-      </Animated.View>
-    </Pressable>
-  );
-}
-
 export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const reduceMotion = useReduceMotion();
   const [activeFeature, setActiveFeature] = useState<CalcFeature>('trend');
   const scrollRef = useRef<ScrollViewInstance>(null);
   const contentRef = useRef<ViewInstance>(null);
@@ -188,26 +116,13 @@ export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcSc
 
   return (
     <View style={styles.root}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.featureBar}
-        contentContainerStyle={styles.featureRow}
-        accessibilityRole="tablist"
+      <FeatureTabBar
+        items={CALC_FEATURES}
+        activeKey={activeFeature}
+        onChange={handleFeatureChange}
+        testIDPrefix="calc-feature"
         testID="calc-feature-bar"
-      >
-        {CALC_FEATURES.map((feature) => (
-          <CalcFeatureTab
-            key={feature.key}
-            feature={feature}
-            selected={feature.key === activeFeature}
-            reduceMotion={reduceMotion}
-            colors={colors}
-            styles={styles}
-            onPress={() => handleFeatureChange(feature.key)}
-          />
-        ))}
-      </ScrollView>
+      />
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -239,45 +154,6 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     root: {
       flex: 1,
-    },
-    featureBar: {
-      flexGrow: 0,
-      marginBottom: 12,
-    },
-    featureRow: {
-      flexGrow: 1,
-      gap: 8,
-    },
-    featureTab: {
-      flexGrow: 1,
-      flexBasis: 0,
-      minWidth: 96,
-      height: 44,
-    },
-    featurePill: {
-      flex: 1,
-    },
-    // 缩放走原生驱动、背景色走 JS 驱动，分属嵌套视图避免 Android 动画冲突崩溃
-    featurePillFill: {
-      flex: 1,
-      borderRadius: 12,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    featureText: {
-      fontSize: 14,
-      lineHeight: 19,
-      fontWeight: '500',
-    },
-    featureMark: {
-      position: 'absolute',
-      bottom: 5,
-      width: 12,
-      height: 2,
-      borderRadius: 1,
-      backgroundColor: colors.accent,
     },
     scroll: {
       flex: 1,

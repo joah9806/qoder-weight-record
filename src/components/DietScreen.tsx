@@ -1,5 +1,5 @@
-// 饮食栏目页面：展示所选日期的 16+8 进食窗口、三餐时间与窗口内外状态、按所选日期范围汇总的饮食概览；可通过概览日期格切换查看日期，按住时间轴绿色时间段左右滑动调整窗口开始时间，并分发餐次点击事件；不直接读写存储。
-import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react';
+// 饮食栏目页面：顶部按钮切换进食窗口（含三餐记录）与饮食概览，仅显示当前功能；进食窗口展示所选日期的 16+8 窗口与三餐状态，按住时间轴绿色时间段左右滑动调整窗口开始时间，饮食概览按所选日期范围汇总并可通过日期格切换查看日期；不直接读写存储。
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Pressable,
@@ -8,6 +8,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type ScrollViewInstance,
 } from 'react-native';
 import type { DateRangeSelection } from '../dateRange';
 import {
@@ -35,6 +36,14 @@ import {
 } from '../motion';
 import { withAlpha, type ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
+import { FeatureTabBar } from './FeatureTabBar';
+
+type DietFeature = 'window' | 'overview';
+
+const DIET_FEATURES: { key: DietFeature; label: string }[] = [
+  { key: 'window', label: '进食窗口' },
+  { key: 'overview', label: '饮食概览' },
+];
 
 type DietScreenProps = {
   data: DietData;
@@ -108,6 +117,8 @@ export function DietScreen({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const reduceMotion = useReduceMotion();
+  const [activeFeature, setActiveFeature] = useState<DietFeature>('window');
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const segmentScale = useAnimatedValue(1);
   const trackWidthRef = useRef(0);
   const dragStartXRef = useRef(0);
@@ -182,247 +193,267 @@ export function DietScreen({
     }
   };
 
+  const handleFeatureChange = (next: DietFeature) => {
+    if (next === activeFeature) return;
+    finishSegmentDrag();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setActiveFeature(next);
+  };
+
   return (
-    <ScrollView
-      testID="diet-screen"
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.dateRow}>
-        <View style={styles.dateTitleWrap}>
-          <Text testID="diet-date-label" style={styles.dateTitle} numberOfLines={1}>
-            {formatDietDateLabel(dateKey)}
-          </Text>
-          {isToday ? (
-            <View testID="diet-date-today" style={styles.todayTag}>
-              <Text style={styles.todayTagText}>今天</Text>
+    <View testID="diet-screen" style={styles.root}>
+      <FeatureTabBar
+        items={DIET_FEATURES}
+        activeKey={activeFeature}
+        onChange={handleFeatureChange}
+        testIDPrefix="diet-feature"
+        testID="diet-feature-bar"
+      />
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.dateRow}>
+          <View style={styles.dateTitleWrap}>
+            <Text testID="diet-date-label" style={styles.dateTitle} numberOfLines={1}>
+              {formatDietDateLabel(dateKey)}
+            </Text>
+            {isToday ? (
+              <View testID="diet-date-today" style={styles.todayTag}>
+                <Text style={styles.todayTagText}>今天</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={[styles.featurePane, activeFeature !== 'window' && styles.hidden]}>
+          <View testID="diet-window-card" style={styles.card}>
+            <View style={styles.cardHead}>
+              <Text style={styles.cardTitle}>进食窗口</Text>
+              <View style={styles.modeBadge}>
+                <Text style={styles.modeBadgeText}>16+8</Text>
+              </View>
             </View>
-          ) : null}
-        </View>
-      </View>
 
-      <View testID="diet-window-card" style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>进食窗口</Text>
-          <View style={styles.modeBadge}>
-            <Text style={styles.modeBadgeText}>16+8</Text>
-          </View>
-        </View>
+            <View style={styles.timeRow}>
+              <View style={styles.timeBlock}>
+                <Text testID="diet-window-start" style={styles.timeValue}>
+                  {windowStart}
+                </Text>
+                <Text style={styles.timeLabel}>开始</Text>
+              </View>
+              <Text style={styles.timeDash}>—</Text>
+              <View style={styles.timeBlock}>
+                <Text testID="diet-window-end" style={styles.timeValue}>
+                  {windowEnd.endTime}
+                </Text>
+                <Text style={styles.timeLabel}>{windowEnd.endsNextDay ? '次日结束' : '结束'}</Text>
+              </View>
+            </View>
 
-        <View style={styles.timeRow}>
-          <View style={styles.timeBlock}>
-            <Text testID="diet-window-start" style={styles.timeValue}>
-              {windowStart}
-            </Text>
-            <Text style={styles.timeLabel}>开始</Text>
-          </View>
-          <Text style={styles.timeDash}>—</Text>
-          <View style={styles.timeBlock}>
-            <Text testID="diet-window-end" style={styles.timeValue}>
-              {windowEnd.endTime}
-            </Text>
-            <Text style={styles.timeLabel}>{windowEnd.endsNextDay ? '次日结束' : '结束'}</Text>
-          </View>
-        </View>
-
-        <View style={styles.timeline}>
-          <View
-            testID="diet-timeline"
-            style={styles.timelineTrack}
-            onLayout={(event) => {
-              trackWidthRef.current = event.nativeEvent.layout.width;
-            }}
-          >
-            {[segments[0], segments[1] ?? null].map((segment, index) => {
-              const hasSegment = segment !== null;
-              return (
-                <View
-                  key={`segment-${index}`}
-                  testID={`diet-timeline-hit-${index}`}
-                  accessible={hasSegment}
-                  accessibilityRole={hasSegment ? 'adjustable' : undefined}
-                  accessibilityLabel={
-                    hasSegment
-                      ? `进食窗口 ${windowStart} 至 ${windowEnd.endTime}，左右滑动调整`
-                      : undefined
-                  }
-                  accessibilityActions={
-                    hasSegment
-                      ? [
-                          { name: 'increment', label: '延后 30 分钟' },
-                          { name: 'decrement', label: '提前 30 分钟' },
-                        ]
-                      : undefined
-                  }
-                  onAccessibilityAction={
-                    hasSegment
-                      ? (event) => handleSegmentAccessibilityAction(event.nativeEvent.actionName)
-                      : undefined
-                  }
-                  onStartShouldSetResponder={() => hasSegment}
-                  onMoveShouldSetResponder={() => hasSegment}
-                  onResponderTerminationRequest={() => false}
-                  onResponderGrant={handleSegmentGrant}
-                  onResponderMove={handleSegmentMove}
-                  onResponderRelease={finishSegmentDrag}
-                  onResponderTerminate={finishSegmentDrag}
-                  pointerEvents={hasSegment ? 'auto' : 'none'}
-                  style={[
-                    styles.timelineHitArea,
-                    {
-                      left: toPercent(segment ? segment.start / 1440 : 0),
-                      width: toPercent(segment ? segment.duration / 1440 : 0),
-                    },
-                  ]}
-                >
-                  {segment ? (
-                    <Animated.View
-                      testID={`diet-timeline-segment-${index}`}
+            <View style={styles.timeline}>
+              <View
+                testID="diet-timeline"
+                style={styles.timelineTrack}
+                onLayout={(event) => {
+                  trackWidthRef.current = event.nativeEvent.layout.width;
+                }}
+              >
+                {[segments[0], segments[1] ?? null].map((segment, index) => {
+                  const hasSegment = segment !== null;
+                  return (
+                    <View
+                      key={`segment-${index}`}
+                      testID={`diet-timeline-hit-${index}`}
+                      accessible={hasSegment}
+                      accessibilityRole={hasSegment ? 'adjustable' : undefined}
+                      accessibilityLabel={
+                        hasSegment
+                          ? `进食窗口 ${windowStart} 至 ${windowEnd.endTime}，左右滑动调整`
+                          : undefined
+                      }
+                      accessibilityActions={
+                        hasSegment
+                          ? [
+                              { name: 'increment', label: '延后 30 分钟' },
+                              { name: 'decrement', label: '提前 30 分钟' },
+                            ]
+                          : undefined
+                      }
+                      onAccessibilityAction={
+                        hasSegment
+                          ? (event) => handleSegmentAccessibilityAction(event.nativeEvent.actionName)
+                          : undefined
+                      }
+                      onStartShouldSetResponder={() => hasSegment}
+                      onMoveShouldSetResponder={() => hasSegment}
+                      onResponderTerminationRequest={() => false}
+                      onResponderGrant={handleSegmentGrant}
+                      onResponderMove={handleSegmentMove}
+                      onResponderRelease={finishSegmentDrag}
+                      onResponderTerminate={finishSegmentDrag}
+                      pointerEvents={hasSegment ? 'auto' : 'none'}
                       style={[
-                        styles.timelineFill,
+                        styles.timelineHitArea,
                         {
-                          transform: [{ scale: segmentScale }],
-                          transformOrigin: `${segmentOriginX(segment) * 100}% 50%`,
+                          left: toPercent(segment ? segment.start / 1440 : 0),
+                          width: toPercent(segment ? segment.duration / 1440 : 0),
                         },
                       ]}
-                    />
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-          <View style={styles.timelineTicks}>
-            {['0', '6', '12', '18', '24'].map((tick) => (
-              <Text key={tick} style={styles.timelineTick}>
-                {tick}
-              </Text>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.windowMeta}>
-          <Text style={styles.windowMetaText}>禁食 16 小时</Text>
-          <Text style={[styles.windowMetaText, styles.windowMetaEat]}>进食 8 小时</Text>
-        </View>
-      </View>
-
-      <View testID="diet-meals-card" style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>三餐记录</Text>
-          <Text
-            testID="diet-meal-summary"
-            style={[
-              styles.summary,
-              summaryTone === 'ok'
-                ? styles.summaryOk
-                : summaryTone === 'warn'
-                  ? styles.summaryWarn
-                  : styles.summaryMuted,
-            ]}
-          >
-            {formatMealSummary(summary)}
-          </Text>
-        </View>
-
-        <View style={styles.mealList}>
-          {DIET_MEALS.map((meal, index) => {
-            const timeText = dayRecord?.meals[meal];
-            const status = timeText ? compareMealWithWindow(timeText, windowStart) : null;
-            const mealLabel = DIET_MEAL_LABELS[meal];
-            const statusLabel = status === 'in' ? '窗口内' : status === 'out' ? '窗口外' : '未记录';
-            return (
-              <Fragment key={meal}>
-                {index > 0 ? <View style={styles.mealDivider} /> : null}
-                <Pressable
-                  testID={`diet-meal-${meal}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${mealLabel}，${timeText ?? '未记录'}${status ? `，${statusLabel}` : ''}`}
-                  accessibilityHint={`记录${mealLabel}时间`}
-                  onPress={() => onPressMeal(meal)}
-                  style={({ pressed }) => [styles.mealRow, pressed && styles.rowPressed]}
-                >
-                  <View style={styles.mealInfo}>
-                    <Text style={styles.mealName}>{mealLabel}</Text>
-                    <Text
-                      testID={`diet-meal-time-${meal}`}
-                      style={[styles.mealTime, !timeText && styles.mealTimeEmpty]}
-                      numberOfLines={1}
                     >
-                      {timeText ?? '未记录'}
-                    </Text>
-                  </View>
-                  <View
-                    testID={`diet-meal-status-${meal}`}
-                    style={[
-                      styles.statusPill,
-                      status === 'in'
-                        ? styles.statusIn
-                        : status === 'out'
-                          ? styles.statusOut
-                          : styles.statusRecord,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusText,
-                        status === 'in'
-                          ? styles.statusTextIn
-                          : status === 'out'
-                            ? styles.statusTextOut
-                            : styles.statusTextRecord,
+                      {segment ? (
+                        <Animated.View
+                          testID={`diet-timeline-segment-${index}`}
+                          style={[
+                            styles.timelineFill,
+                            {
+                              transform: [{ scale: segmentScale }],
+                              transformOrigin: `${segmentOriginX(segment) * 100}% 50%`,
+                            },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+              <View style={styles.timelineTicks}>
+                {['0', '6', '12', '18', '24'].map((tick) => (
+                  <Text key={tick} style={styles.timelineTick}>
+                    {tick}
+                  </Text>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.windowMeta}>
+              <Text style={styles.windowMetaText}>禁食 16 小时</Text>
+              <Text style={[styles.windowMetaText, styles.windowMetaEat]}>进食 8 小时</Text>
+            </View>
+          </View>
+
+          <View testID="diet-meals-card" style={styles.card}>
+            <View style={styles.cardHead}>
+              <Text style={styles.cardTitle}>三餐记录</Text>
+              <Text
+                testID="diet-meal-summary"
+                style={[
+                  styles.summary,
+                  summaryTone === 'ok'
+                    ? styles.summaryOk
+                    : summaryTone === 'warn'
+                      ? styles.summaryWarn
+                      : styles.summaryMuted,
+                ]}
+              >
+                {formatMealSummary(summary)}
+              </Text>
+            </View>
+
+            <View style={styles.mealList}>
+              {DIET_MEALS.map((meal, index) => {
+                const timeText = dayRecord?.meals[meal];
+                const status = timeText ? compareMealWithWindow(timeText, windowStart) : null;
+                const mealLabel = DIET_MEAL_LABELS[meal];
+                const statusLabel = status === 'in' ? '窗口内' : status === 'out' ? '窗口外' : '未记录';
+                return (
+                  <Fragment key={meal}>
+                    {index > 0 ? <View style={styles.mealDivider} /> : null}
+                    <Pressable
+                      testID={`diet-meal-${meal}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${mealLabel}，${timeText ?? '未记录'}${status ? `，${statusLabel}` : ''}`}
+                      accessibilityHint={`记录${mealLabel}时间`}
+                      onPress={() => onPressMeal(meal)}
+                      style={({ pressed }) => [styles.mealRow, pressed && styles.rowPressed]}
+                    >
+                      <View style={styles.mealInfo}>
+                        <Text style={styles.mealName}>{mealLabel}</Text>
+                        <Text
+                          testID={`diet-meal-time-${meal}`}
+                          style={[styles.mealTime, !timeText && styles.mealTimeEmpty]}
+                          numberOfLines={1}
+                        >
+                          {timeText ?? '未记录'}
+                        </Text>
+                      </View>
+                      <View
+                        testID={`diet-meal-status-${meal}`}
+                        style={[
+                          styles.statusPill,
+                          status === 'in'
+                            ? styles.statusIn
+                            : status === 'out'
+                              ? styles.statusOut
+                              : styles.statusRecord,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusText,
+                            status === 'in'
+                              ? styles.statusTextIn
+                              : status === 'out'
+                                ? styles.statusTextOut
+                                : styles.statusTextRecord,
+                          ]}
+                        >
+                          {status ? statusLabel : '记录'}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </Fragment>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.featurePane, activeFeature !== 'overview' && styles.hidden]}>
+          <View testID="diet-overview-card" style={styles.card}>
+            <View style={styles.cardHead}>
+              <Text style={styles.cardTitle}>饮食概览</Text>
+              <Text testID="diet-overview-summary" style={styles.overviewSummary}>
+                达标 {overview.completeDays} 天
+              </Text>
+            </View>
+
+            <View style={styles.overviewGrid}>
+              {overview.days.map((day) => {
+                const selected = day.dateKey === dateKey;
+                const statusLabel =
+                  day.status === 'complete' ? '达标' : day.status === 'warning' ? '未达标' : '未记录';
+                return (
+                  <View key={day.dateKey} style={styles.overviewCellWrap}>
+                    <Pressable
+                      testID={`diet-overview-day-${day.dateKey}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${formatDietDateLabel(day.dateKey)}${day.isToday ? ' 今天' : ''}，${statusLabel}`}
+                      accessibilityState={{ selected }}
+                      aria-selected={selected}
+                      onPress={() => onChangeDate(day.dateKey)}
+                      style={({ pressed }) => [
+                        styles.overviewCell,
+                        selected && styles.overviewCellSelected,
+                        pressed && styles.rowPressed,
                       ]}
                     >
-                      {status ? statusLabel : '记录'}
-                    </Text>
+                      <Text style={styles.overviewWeekday}>{day.weekdayLabel}</Text>
+                      <Text style={[styles.overviewDate, selected && styles.overviewDateSelected]}>
+                        {showMonth ? `${day.monthNumber}/${day.dayNumber}` : day.dayNumber}
+                      </Text>
+                      <DayDot status={day.status} dateKey={day.dateKey} styles={styles} />
+                    </Pressable>
                   </View>
-                </Pressable>
-              </Fragment>
-            );
-          })}
+                );
+              })}
+            </View>
+          </View>
         </View>
-      </View>
-
-      <View testID="diet-overview-card" style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>饮食概览</Text>
-          <Text testID="diet-overview-summary" style={styles.overviewSummary}>
-            达标 {overview.completeDays} 天
-          </Text>
-        </View>
-
-        <View style={styles.overviewGrid}>
-          {overview.days.map((day) => {
-            const selected = day.dateKey === dateKey;
-            const statusLabel =
-              day.status === 'complete' ? '达标' : day.status === 'warning' ? '未达标' : '未记录';
-            return (
-              <View key={day.dateKey} style={styles.overviewCellWrap}>
-                <Pressable
-                  testID={`diet-overview-day-${day.dateKey}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${formatDietDateLabel(day.dateKey)}${day.isToday ? ' 今天' : ''}，${statusLabel}`}
-                  accessibilityState={{ selected }}
-                  aria-selected={selected}
-                  onPress={() => onChangeDate(day.dateKey)}
-                  style={({ pressed }) => [
-                    styles.overviewCell,
-                    selected && styles.overviewCellSelected,
-                    pressed && styles.rowPressed,
-                  ]}
-                >
-                  <Text style={styles.overviewWeekday}>{day.weekdayLabel}</Text>
-                  <Text style={[styles.overviewDate, selected && styles.overviewDateSelected]}>
-                    {showMonth ? `${day.monthNumber}/${day.dayNumber}` : day.dayNumber}
-                  </Text>
-                  <DayDot status={day.status} dateKey={day.dateKey} styles={styles} />
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -431,9 +462,18 @@ function createStyles(colors: ThemeColors) {
     root: {
       flex: 1,
     },
+    scroll: {
+      flex: 1,
+    },
     content: {
       gap: 12,
       paddingBottom: 16,
+    },
+    featurePane: {
+      gap: 12,
+    },
+    hidden: {
+      display: 'none',
     },
     dateRow: {
       height: 44,
