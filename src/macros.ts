@@ -47,10 +47,6 @@ export function formatGrams(value: number): string {
   return (Math.round(value * 10) / 10).toFixed(1);
 }
 
-export function formatKg(weightKg: number): string {
-  return (Math.round(weightKg * 10) / 10).toFixed(1);
-}
-
 export function formatPerKg(value: number): string {
   return String(Math.round(value * 100) / 100);
 }

@@ -224,7 +224,7 @@ export function CalcScreen({ records, latestWeight, today, todayWeight }: CalcSc
             <WeightTrend records={records} today={today} />
           </View>
           <View style={activeFeature !== 'macro' && styles.hidden}>
-            <MacroCalculator today={today} todayWeight={todayWeight} onInputFocus={handleInputFocus} />
+            <MacroCalculator todayWeight={todayWeight} onInputFocus={handleInputFocus} />
           </View>
           <View style={activeFeature !== 'bmi' && styles.hidden}>
             <BmiCalculator latestWeight={latestWeight} onInputFocus={handleInputFocus} />

@@ -1,4 +1,4 @@
-// 每日营养素计算组件：自动读取今日体重（斤→kg），按每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量并换算为常见食物份数，自动保存上次合法目标输入；不修改打卡记录。
+// 每日营养素计算组件：按今日体重（斤→kg）与每公斤目标克数实时计算蛋白质、碳水与脂肪摄入量并换算为常见食物份数，自动保存上次合法目标输入；不显示体重卡片，也不修改打卡记录。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -13,19 +13,16 @@ import {
   formatEquivalentBasis,
   formatFoodEquivalent,
   formatGrams,
-  formatKg,
   formatPerKg,
   jinToKg,
   parsePerKgInput,
 } from '../macros';
 import { useFocusBorder, useReduceMotion } from '../motion';
-import { formatShortDate, formatWeight } from '../records';
 import { loadMacroRates, saveMacroRate } from '../storage';
 import type { ThemeColors } from '../theme';
 import { useTheme } from '../useTheme';
 
 type MacroCalculatorProps = {
-  today: string;
   todayWeight?: number;
   onInputFocus?: (input: TextInputInstance) => void;
 };
@@ -101,7 +98,7 @@ function RateField({
   );
 }
 
-export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalculatorProps) {
+export function MacroCalculator({ todayWeight, onInputFocus }: MacroCalculatorProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const reduceMotion = useReduceMotion();
@@ -156,20 +153,12 @@ export function MacroCalculator({ today, todayWeight, onInputFocus }: MacroCalcu
     <View testID="macro-card" style={styles.card}>
       <Text testID="macro-title" style={styles.title}>每日营养素</Text>
 
-      {todayWeight !== undefined && weightKg !== undefined ? (
-        <View testID="macro-today-weight" style={styles.weightBox}>
-          <View>
-            <Text style={styles.weightCaption}>今日体重（{formatShortDate(today)}）</Text>
-            <Text style={styles.weightValue}>{formatWeight(todayWeight)} 斤</Text>
-          </View>
-          <Text style={styles.weightKg}>{formatKg(weightKg)} kg</Text>
-        </View>
-      ) : (
+      {weightKg === undefined ? (
         <View testID="macro-weight-missing" style={styles.missingBox}>
           <Text style={styles.missingTitle}>今日尚未记录体重</Text>
           <Text style={styles.missingText}>先在主页记录今日体重，保存后自动带入并计算</Text>
         </View>
-      )}
+      ) : null}
 
       <View style={styles.rateHeader}>
         <Text style={styles.sectionLabel}>每公斤体重目标</Text>
@@ -242,34 +231,6 @@ function createStyles(colors: ThemeColors) {
       fontWeight: '600',
       textAlign: 'center',
       color: colors.textPrimary,
-    },
-    weightBox: {
-      marginTop: 16,
-      borderRadius: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: colors.inputBackground,
-    },
-    weightCaption: {
-      fontSize: 12,
-      lineHeight: 18,
-      color: colors.textMuted,
-    },
-    weightValue: {
-      marginTop: 2,
-      fontSize: 16,
-      fontWeight: '600',
-      color: colors.textPrimary,
-      fontVariant: ['tabular-nums'],
-    },
-    weightKg: {
-      fontSize: 20,
-      fontWeight: '600',
-      color: colors.textPrimary,
-      fontVariant: ['tabular-nums'],
     },
     missingBox: {
       marginTop: 16,

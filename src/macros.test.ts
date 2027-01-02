@@ -7,7 +7,6 @@ import {
   formatEquivalentBasis,
   formatFoodEquivalent,
   formatGrams,
-  formatKg,
   formatPerKg,
   jinToKg,
   parsePerKgInput,
@@ -55,13 +54,11 @@ describe('calculateDailyMacros', () => {
     expect(macros.fat).toBe(0);
   });
 
-  it('格式化克数、公斤数与每公斤目标', () => {
+  it('格式化克数与每公斤目标', () => {
     expect(formatGrams(38.15)).toBe('38.2');
     expect(formatGrams(61.04)).toBe('61.0');
     expect(formatGrams(45.78)).toBe('45.8');
     expect(formatGrams(0)).toBe('0.0');
-    expect(formatKg(76.3)).toBe('76.3');
-    expect(formatKg(76)).toBe('76.0');
     expect(formatPerKg(0.8)).toBe('0.8');
     expect(formatPerKg(1.25)).toBe('1.25');
   });

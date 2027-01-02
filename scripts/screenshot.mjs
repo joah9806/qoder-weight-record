@@ -588,12 +588,10 @@ try {
   await page.getByTestId('macro-card').waitFor({ state: 'visible' });
   const macroEquivalentText = async (key) =>
     ((await page.getByTestId(`macro-${key}-equivalent`).textContent()) ?? '').trim();
-  const macroWeightText = (await page.getByTestId('macro-today-weight').textContent()) ?? '';
+  assert((await page.getByTestId('macro-today-weight').count()) === 0, '每日营养素不应再显示今日体重卡片');
   assert(
-    macroWeightText.includes(today.slice(5)) &&
-      macroWeightText.includes('152.6 斤') &&
-      macroWeightText.includes('76.3 kg'),
-    '营养素计算应自动带入今日体重 152.6 斤并换算为 76.3 kg',
+    !(((await page.getByTestId('macro-card').textContent()) ?? '').includes('今日体重')),
+    '每日营养素卡片内不应出现今日体重文案',
   );
   assert((await page.getByTestId('macro-protein-input').inputValue()) === '0.5', '蛋白质默认应为 0.5 g/kg');
   assert((await page.getByTestId('macro-carbs-input').inputValue()) === '0.8', '碳水默认应为 0.8 g/kg');
@@ -674,6 +672,7 @@ try {
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
   await page.getByTestId('tab-calc').click();
   await page.getByTestId('macro-weight-missing').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('macro-today-weight').count()) === 0, '未记录体重时也不应显示今日体重卡片');
   assert((await page.getByTestId('macro-result').count()) === 0, '未记录今日体重时不应展示营养素结果');
 
   await page.getByTestId('tab-home').click();
@@ -684,7 +683,9 @@ try {
   await page.getByTestId('weight-save').click();
   await page.getByTestId('weight-input').waitFor({ state: 'hidden' });
   await page.getByTestId('tab-calc').click();
-  await page.getByTestId('macro-today-weight').waitFor({ state: 'visible' });
+  await page.getByTestId('macro-result').waitFor({ state: 'visible' });
+  assert((await page.getByTestId('macro-today-weight').count()) === 0, '重新保存体重后仍不显示今日体重卡片');
+  assert((await page.getByTestId('macro-weight-missing').count()) === 0, '重新保存体重后缺失提示应消失');
   assert(
     ((await page.getByTestId('macro-protein').textContent()) ?? '').includes('38.2'),
     '重新保存今日体重后营养素结果应自动恢复',
@@ -798,7 +799,7 @@ try {
     undefined,
     { timeout: 3000 },
   );
-  console.log('✓ 每日营养素自动读取今日体重、实时计算、食物换算、输入校验与缺失提示正常');
+  console.log('✓ 每日营养素不显示今日体重卡片、仍按今日体重实时计算、食物换算、输入校验与缺失提示正常');
   console.log('✓ 营养素三个手动输入值刷新后全部保留，非法输入不覆盖，清空恢复默认');
 
   // 9. 体重趋势：按时间范围汇总体重并绘制折线图，切换范围不修改记录
